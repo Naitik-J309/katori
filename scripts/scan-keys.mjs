@@ -40,7 +40,10 @@ const git = (...args) => execFileSync('git', args, { encoding: 'latin1', maxBuff
 if (git('rev-parse', '--is-shallow-repository').trim() !== 'false') {
   throw new Error('shallow clone: the history cannot be scanned')
 }
-scan(git('log', '-p', '-m', '--text', '--no-textconv', '--no-ext-diff', '--format=%B', 'HEAD'), 'commit history')
+scan(
+  git('log', '-p', '-m', '--text', '--no-textconv', '--no-ext-diff', '--format=%B', 'HEAD'),
+  'commit history',
+)
 
 if (found) process.exit(1)
 console.log(`key scan: ${files.length} files and the history, nothing found`)

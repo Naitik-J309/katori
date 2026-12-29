@@ -15,6 +15,36 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Shown when the app cannot start, so it must not depend on any built file. -->
+    <template id="stuck">
+      <div style="position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px; padding: 24px; background: #0a0b0d; color: #f5f5f7; font: 18px/1.4 -apple-system, system-ui, sans-serif; text-align: center">
+        <p style="margin: 0">Katori did not start. Your saved meals are not touched.</p>
+        <button type="button" style="min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: #f5f5f7; color: #0a0b0d; font: inherit">Start again</button>
+      </div>
+    </template>
+    <script>
+      const root = document.getElementById('root')
+      const stuck = document.getElementById('stuck').content.firstElementChild
+      const [message, button] = stuck.children
+      button.onclick = async () => {
+        try {
+          // sw.js is never cached by the app, so this asks the host itself.
+          const answer = await fetch('/sw.js', { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+          if (!answer.ok || !answer.headers.get('content-type').includes('javascript')) throw new Error()
+        } catch {
+          message.textContent = 'No internet. Try again once you are online.'
+          return
+        }
+        // Only the app's own files. Saved meals are in localStorage, which is not touched.
+        for (const name of await caches.keys()) if (name.startsWith('katori-')) await caches.delete(name)
+        await (await navigator.serviceWorker.getRegistration())?.unregister()
+        location.reload()
+      }
+      // A repeat, so it also covers a later crash that empties the page. React replaces it if it starts late.
+      setInterval(() => {
+        if (!root.firstElementChild) root.append(stuck)
+      }, 5000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

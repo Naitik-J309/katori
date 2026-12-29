@@ -431,3 +431,23 @@ test('24: nothing scrolls sideways at 320 wide', async () => {
   await button(page, 'mg/dL').waitFor()
   expect(await width()).toBe(320)
 })
+
+test('17: a deleted meal brought back with Undo brings its reading back', async () => {
+  const had = meal({ sugar: reading() })
+  const { page } = await open([had], MMOL)
+  await change(page)
+  await tap(page, 'Delete')
+  await status(page, 'Deleted')
+  expect(await stored(page)).toEqual([])
+  // Past the half second in which a tap on Delete's spot is dropped.
+  await page.waitForTimeout(600)
+  await tap(page, 'Undo')
+  await past(page).waitFor()
+  expect(await stored(page)).toEqual([had])
+  await page.reload()
+  await tap(page, 'Past meals')
+  expect(await line(page)).toContain('Sugar 5.6 mmol/L at 14:30')
+  await change(page)
+  expect(await box(page).inputValue()).toBe('5.6')
+  expect(await time(page).inputValue()).toBe('14:30')
+})

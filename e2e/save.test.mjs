@@ -68,41 +68,45 @@ async function serve(dir) {
   return { url, stop }
 }
 
-// A fresh browser profile and server for each test.
-async function open(dir = dist) {
+// Her local date is a day ahead of the UTC date at this moment.
+const NOW = new Date('2026-03-10T12:00:00Z')
+const TODAY = '2026-03-11'
+
+// A fresh browser profile and server for each test, with any meals already saved.
+async function open(saved, dir = dist) {
   const server = await serve(dir)
   onTestFinished(server.stop)
-  const context = await browser.newContext()
+  const context = await browser.newContext({ timezoneId: 'Pacific/Kiritimati' })
   onTestFinished(() => context.close())
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
+  await page.clock.setFixedTime(NOW)
   await page.goto(server.url)
+  if (saved) {
+    await page.evaluate((list) => localStorage.setItem('katori.meals', JSON.stringify(list)), saved)
+    await page.reload()
+  }
   return { server, context, page }
 }
 
-const fields = { name: 'Name', carbs: 'Carbs (g)', calories: 'Calories', note: 'Note', date: 'Date' }
-const field = (page, key) => page.getByLabel(fields[key], { exact: true })
-const meals = (page) => page.getByRole('list', { name: 'Saved meals' }).getByRole('listitem')
-const press = (page) => page.getByRole('button', { name: 'Save', exact: true }).click()
+const meal = (over) => ({ name: '', carbs: 30, calories: null, note: '', date: TODAY, ...over })
+const soup = meal({ name: 'Lentil soup', carbs: 42, note: 'with lemon', date: '2026-03-01' })
 
-async function fill(page, meal) {
-  for (const key of Object.keys(fields)) await field(page, key).fill(meal[key] ?? '')
-}
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const tap = (page, name) => button(page, name).click()
+const field = (page, label) => page.getByLabel(label, { exact: true })
+const cards = (page) => page.getByRole('list', { name: 'Usual meals' }).getByRole('button')
+const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
+const see = (page, text) => page.getByText(text).first().waitFor()
+const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('katori.meals') ?? '[]'))
+const saved = (page) =>
+  expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe('Saved')
 
-async function typed(page) {
-  const values = {}
-  for (const key of Object.keys(fields)) values[key] = await field(page, key).inputValue()
-  return values
-}
-
-const status = (page, text) =>
-  expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe(text)
-const count = (page, n) => expect.poll(() => meals(page).count(), { timeout: 3000 }).toBe(n)
-
-async function save(page, meal) {
-  await fill(page, meal)
-  await press(page)
-  await status(page, 'Saved')
+// From home to the save screen. No tap on the number box: it must already be focused.
+async function add(page, digits) {
+  await tap(page, 'Add a meal')
+  await page.keyboard.type(digits)
+  await tap(page, 'Next')
 }
 
 // Resolves once the service worker is active.
@@ -114,83 +118,170 @@ const workerReady = (page) =>
     ]),
   )
 
-const soup = {
-  name: 'Lentil soup',
-  carbs: '42',
-  calories: '310',
-  note: 'with lemon',
-  date: '2026-01-15',
-}
+test('with no meals yet, home shows the empty screen and its three buttons', async () => {
+  const { page } = await open()
+  await see(page, 'No meals yet')
+  await see(page, 'Add a meal once. Next time, it is here.')
+  for (const name of ['Add a meal', 'Past meals', 'Settings'])
+    expect(await button(page, name).count()).toBe(1)
+  expect(await page.getByRole('button').count()).toBe(3)
+})
+
+test('home shows at most three usual meals, most saved first', async () => {
+  const { page } = await open([
+    meal({ name: 'Plain rice', carbs: 45 }),
+    meal({ carbs: 20 }),
+    soup,
+    soup,
+    meal({ name: 'Oat porridge', date: '2026-02-27' }),
+    meal({ name: 'Oat porridge', date: '2026-02-27' }),
+    meal({ name: 'Oat porridge', date: '2026-02-26' }),
+  ])
+  await heading(page, 'Usual meals')
+  const texts = await cards(page).allInnerTexts()
+  expect(texts).toHaveLength(3)
+  expect(texts[0]).toContain('Oat porridge')
+  expect(texts[0]).toContain('about 30 g carbs')
+  expect(texts[1]).toContain('Lentil soup')
+  expect(texts[2]).toContain('Plain rice')
+  for (const name of ['Add a meal', 'Past meals', 'Settings'])
+    expect(await button(page, name).count()).toBe(1)
+})
+
+test('"Past meals" and "Settings" open "Coming next", with "Back" to home', async () => {
+  const { page } = await open()
+  for (const name of ['Past meals', 'Settings']) {
+    await tap(page, name)
+    await see(page, 'Coming next')
+    await tap(page, 'Back')
+    await button(page, 'Add a meal').waitFor()
+  }
+})
+
+test('the add screen has a focused number box, and "Next" waits for a number', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await heading(page, 'Add a meal')
+  const box = field(page, 'Carbs (g)')
+  expect(await box.evaluate((el) => el === document.activeElement)).toBe(true)
+  expect(await button(page, 'Next').isDisabled()).toBe(true)
+
+  await see(page, /find a dish/i)
+  expect(await page.getByRole('button', { name: /dish/i, disabled: false }).count()).toBe(0)
+  expect(await page.getByRole('link').count()).toBe(0)
+  expect(await page.locator('body').innerText()).not.toMatch(/low\? list|sugar reading/i)
+
+  await box.fill('5')
+  expect(await button(page, 'Next').isEnabled()).toBe(true)
+  await box.fill('')
+  expect(await button(page, 'Next').isDisabled()).toBe(true)
+
+  await tap(page, 'Back')
+  await heading(page, 'Usual meals')
+  expect(await stored(page)).toEqual([])
+})
+
+test('three taps and the digits save a meal, with unknown calories kept unknown', async () => {
+  const { page } = await open()
+  await add(page, '30')
+  await see(page, '30 g carbs')
+  expect(await field(page, 'Name').inputValue()).toBe('')
+  expect(await field(page, 'Food notes').inputValue()).toBe('')
+  expect(await field(page, 'Date').inputValue()).toBe(TODAY)
+  await button(page, 'Back').waitFor()
+  expect(await stored(page)).toEqual([])
+
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toEqual([meal({})])
+  expect(await cards(page).innerText()).toContain('Unnamed meal')
+  expect(await cards(page).innerText()).toContain('about 30 g carbs')
+})
+
+test('a typed 0 saves, newest first', async () => {
+  const { page } = await open([soup])
+  await add(page, '0')
+  await field(page, 'Name').fill('Black tea')
+  await field(page, 'Food notes').fill('no sugar')
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toEqual([meal({ name: 'Black tea', carbs: 0, note: 'no sugar' }), soup])
+})
+
+test('two taps repeat a meal, showing its carbs, last date and note first', async () => {
+  const { page } = await open([soup])
+  await cards(page).click()
+  await see(page, '42 g carbs')
+  await see(page, 'Last saved 2026-03-01')
+  expect(await field(page, 'Name').inputValue()).toBe('Lentil soup')
+  expect(await field(page, 'Food notes').inputValue()).toBe('with lemon')
+  expect(await field(page, 'Date').inputValue()).toBe(TODAY)
+  expect(await stored(page)).toEqual([soup])
+
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toEqual([{ ...soup, date: TODAY }, soup])
+})
+
+test('an unknown number shows as "not known" and is never turned into 0', async () => {
+  const { page } = await open([meal({ name: 'Mystery stew', carbs: null })])
+  const card = await cards(page).innerText()
+  expect(card).toContain('not known')
+  expect(card).not.toMatch(/\b0 g/)
+
+  await cards(page).click()
+  await see(page, 'not known')
+  expect(await page.locator('body').innerText()).not.toMatch(/\b0 g/)
+  await tap(page, 'Save')
+  await saved(page)
+  expect((await stored(page))[0]).toMatchObject({ carbs: null, calories: null })
+})
+
+test('a failed save says "Not saved" and keeps what she typed', async () => {
+  const { page } = await open([soup])
+  await add(page, '15')
+  await field(page, 'Name').fill('Toast')
+  await field(page, 'Food notes').fill('with jam')
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('storage is full', 'QuotaExceededError')
+    }
+  })
+  await tap(page, 'Save')
+
+  await see(page, 'Not saved')
+  await see(page, '15 g carbs')
+  expect(await field(page, 'Name').inputValue()).toBe('Toast')
+  expect(await field(page, 'Food notes').inputValue()).toBe('with jam')
+  expect(await field(page, 'Date').inputValue()).toBe(TODAY)
+  expect(await stored(page)).toEqual([soup])
+})
 
 test('with the internet cut, a saved meal is still there after a reload', async () => {
   const { server, context, page } = await open()
-  await save(page, soup)
+  await add(page, '42')
+  await field(page, 'Name').fill('Lentil soup')
+  await tap(page, 'Save')
+  await saved(page)
   await workerReady(page)
 
   await server.stop()
   await context.setOffline(true)
   await page.reload()
 
-  await count(page, 1)
-  const text = await meals(page).innerText()
-  for (const part of ['Lentil soup', 'Carbs: 42 g', 'Calories: 310', 'with lemon', '2026-01-15']) {
-    expect(text).toContain(part)
-  }
-})
-
-test('only carbs is required, and unknown calories stay unknown, never 0', async () => {
-  const { page } = await open()
-  await save(page, { carbs: '30' })
-  await page.reload()
-
-  await count(page, 1)
-  const text = await meals(page).innerText()
-  expect(text).toContain('Carbs: 30 g')
-  expect(text).toContain('Calories: unknown')
-  expect(text).not.toContain('Calories: 0')
-})
-
-test('an empty carbs number does not save, while a typed 0 does', async () => {
-  const { page } = await open()
-  const noCarbs = { ...soup, carbs: '' }
-  await fill(page, noCarbs)
-  await press(page)
-  expect(await typed(page)).toEqual(noCarbs)
-  await count(page, 0)
-
-  await page.reload()
-  await save(page, { name: 'Black tea', carbs: '0' })
-  await count(page, 1)
-  expect(await meals(page).innerText()).toContain('Carbs: 0 g')
-})
-
-test('a failed save says "Not saved" and keeps what she typed', async () => {
-  const { page } = await open()
-  await save(page, { name: 'Toast', carbs: '15' })
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException('storage is full', 'QuotaExceededError')
-    }
-  })
-
-  await fill(page, soup)
-  await press(page)
-
-  await status(page, 'Not saved')
-  expect(await typed(page)).toEqual(soup)
-  await count(page, 1)
-  await page.reload()
-  await count(page, 1)
-  expect(await meals(page).innerText()).toContain('Toast')
+  const card = await cards(page).innerText()
+  expect(card).toContain('Lentil soup')
+  expect(card).toContain('about 42 g carbs')
 })
 
 test('a new app version never replaces the open one by itself', async () => {
   const copy = join(temp, 'next')
   await cp(dist, copy, { recursive: true })
-  const { page } = await open(copy)
+  const { page } = await open(undefined, copy)
   await workerReady(page)
   await page.reload()
-  await fill(page, soup)
+  await add(page, '42')
+  await field(page, 'Name').fill('Lentil soup')
   await page.evaluate(() => {
     window.stillOpen = true
   })
@@ -211,5 +302,39 @@ test('a new app version never replaces the open one by itself', async () => {
   expect(await waiting()).toBe(true)
   expect(await page.evaluate(() => window.stillOpen)).toBe(true)
   expect(await page.title()).toBe(title)
-  expect(await typed(page)).toEqual(soup)
+  expect(await field(page, 'Name').inputValue()).toBe('Lentil soup')
+})
+
+// Brightness from 0 (black) to 1 (white) of an element's text and of what is behind it.
+const shades = (locator) =>
+  locator.evaluate((element) => {
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const read = (color) => {
+      paint.clearRect(0, 0, 1, 1)
+      paint.fillStyle = color
+      paint.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data
+      return { light: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, a }
+    }
+    let behind = element
+    while (behind && read(getComputedStyle(behind).backgroundColor).a === 0) behind = behind.parentElement
+    return {
+      text: read(getComputedStyle(element).color).light,
+      back: behind ? read(getComputedStyle(behind).backgroundColor).light : 1,
+    }
+  })
+
+test('screens are dark with light text, the boxes too', async () => {
+  const { page } = await open([soup])
+  const dark = async (locator) => {
+    const { text, back } = await shades(locator)
+    expect(back).toBeLessThan(0.3)
+    expect(text).toBeGreaterThan(0.6)
+  }
+  await dark(page.locator('body'))
+  await tap(page, 'Add a meal')
+  await dark(field(page, 'Carbs (g)'))
+  await tap(page, 'Back')
+  await cards(page).click()
+  for (const label of ['Name', 'Food notes', 'Date']) await dark(field(page, label))
 })

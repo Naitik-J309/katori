@@ -1,0 +1,38 @@
+/* Dark only. Every colour and size is set here and nowhere else. */
+:root {
+  color-scheme: dark;
+  --bg: #0a0b0d; /* page */
+  --card: #15181d;
+  --soft: #262b33; /* pale button */
+  --ink: #f6f7f9;
+  --muted: #a3abb7;
+  --accent: #a9cdf5; /* one filled button per screen */
+  --on-accent: #0b1420;
+  --edge: #7a8494; /* control border */
+  --line: #ffffff26; /* divider and inactive control */
+  --font: -apple-system, system-ui, sans-serif;
+  --t-figure: 32px;
+  --t-title: 32px;
+  --t-h2: 20px;
+  --t-body: 17px;
+  --t-small: 15px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --r-card: 20px;
+  --r-tile: 16px;
+  --r-btn: 28px;
+  --tap: 44px;
+  --btn: 56px;
+  --border: 1px;
+  --page: 480px;
+  --photo: 112px;
+  --card-height: 120px;
+  --carb-box: 80px;
+  --icon: 24px;
+  --icon-big: 64px;
+}

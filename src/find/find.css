@@ -1,0 +1,120 @@
+/* Colours and sizes come from src/tokens.css only. */
+body {
+  margin: 0;
+  background: var(--bg);
+}
+.find {
+  box-sizing: border-box;
+  min-height: 100vh;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: var(--s5);
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-body) var(--font);
+}
+.find h1 {
+  font-size: var(--t-title);
+}
+.find button,
+.find input {
+  font: inherit;
+  color: var(--ink);
+  min-height: var(--tap);
+}
+.find label {
+  display: grid;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.find input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 var(--s4);
+  background: var(--card);
+  border: var(--border) solid var(--edge);
+  border-radius: var(--r-tile);
+}
+.find-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+.find-card {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s4);
+  text-align: left;
+  background: var(--card);
+  border: 0;
+  border-radius: var(--r-card);
+}
+.find-about {
+  display: grid;
+  gap: var(--s1);
+}
+.find-tag,
+.find-muted,
+.find-warning {
+  font-size: var(--t-small);
+}
+.find-muted {
+  color: var(--muted);
+}
+.find-warning {
+  color: var(--accent);
+}
+.find-number {
+  font-size: var(--t-title);
+  margin: 0;
+}
+.find-stepper {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+}
+.find-stepper button {
+  width: var(--btn);
+  height: var(--btn);
+  border-radius: 50%;
+  background: var(--soft);
+  border: var(--border) solid var(--edge);
+}
+.find-measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+.find-measures button {
+  flex: 1;
+  background: none;
+  border: var(--border) solid var(--edge);
+  border-radius: var(--r-tile);
+}
+.find-measures button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.find-back {
+  background: none;
+  border: 0;
+  width: var(--tap);
+}
+.find .find-main {
+  width: 100%;
+  min-height: var(--btn);
+  margin-top: var(--s6);
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: var(--r-btn);
+}
+.find .find-main:disabled {
+  background: var(--soft);
+  color: var(--muted);
+}

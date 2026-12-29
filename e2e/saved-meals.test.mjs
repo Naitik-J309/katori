@@ -154,6 +154,18 @@ test.each([
   expect(errors).toEqual([])
 })
 
+test('4: damaged meals and foods are never taken for an app that did not start', async () => {
+  const { page, errors } = await open('{bad', '{bad')
+  // Past the first look index.html takes for an empty page, 5 s after loading.
+  await page.waitForTimeout(6000)
+  await see(page, UNREAD)
+  expect(await button(page, 'Start again').count()).toBe(0)
+  await tap(page, 'Low?')
+  await see(page, UNREAD_FOODS)
+  expect(await button(page, 'Start again').count()).toBe(0)
+  expect(errors).toEqual([])
+})
+
 test('4: damaged meals leave "Low?" working', async () => {
   const { page } = await open('{bad')
   await tap(page, 'Low?')

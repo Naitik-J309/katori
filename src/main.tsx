@@ -14,6 +14,9 @@ createRoot(document.getElementById('root')!).render(
 navigator.serviceWorker
   ?.register('/sw.js')
   .then((worker) => {
+    // Has the worker check that it still holds a copy of the app (vite.config.ts).
+    const newest = worker.waiting ?? worker.active
+    newest?.postMessage('start')
     // The phone can keep the app open for days, so look for a new version when it comes back.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') worker.update().catch(() => {})

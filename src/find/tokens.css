@@ -1,0 +1,49 @@
+/* Katori, dark only. Colours, type, spacing and motion live here and nowhere else. */
+:root {
+  --bg: #0a0b0d;
+  --card: #15181d;
+  --soft: #262b33; /* page, card, pale button */
+  --ink: #f6f7f9;
+  --muted: #a3abb7; /* text */
+  --accent: #a9cdf5;
+  --on-accent: #0b1420; /* one filled button per screen */
+  --edge: #7a8494;
+  --line: #ffffff26; /* control border, divider only */
+  --dim: rgba(0, 0, 0, 0.6); /* behind a sheet */
+  --font: -apple-system, system-ui, sans-serif;
+  --t-hero: 104px;
+  --t-title: 32px;
+  --t-h2: 20px;
+  --t-body: 17px;
+  --t-small: 15px;
+  --t-min: 13px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --r-card: 20px;
+  --r-tile: 16px;
+  --r-btn: 28px;
+  --tap: 44px;
+  --btn: 56px;
+  --dur-0: 0ms;
+  --dur-press: 100ms;
+  --dur-small: 200ms;
+  --dur-modal-in: 250ms;
+  --dur-modal-out: 200ms;
+  --dur-drawer: 300ms;
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

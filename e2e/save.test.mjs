@@ -702,7 +702,7 @@ test('with the internet cut, a fix and a delete survive a reload', async () => {
   expect(await stored(page)).toEqual([{ ...toast, name: 'Jam toast' }])
 })
 
-test('changing carbs drops the source tag from Food notes, unless she wrote the note', async () => {
+test('changing carbs drops the source tag from Food notes, also from a note she edited', async () => {
   const tagged = ['Label', 'Estimate'].map((tag, i) =>
     meal({ name: `Sample ${tag}`, note: `1 × cup, ${tag}`, date: `2026-03-0${2 - i}` }),
   )
@@ -719,7 +719,7 @@ test('changing carbs drops the source tag from Food notes, unless she wrote the 
   await tap(page, 'Next')
   await field(page, 'Food notes').fill('my bowl, Measured')
   await field(page, 'Carbs (g)').fill('22')
-  expect(await field(page, 'Food notes').inputValue()).toBe('my bowl, Measured')
+  expect(await field(page, 'Food notes').inputValue()).toBe('my bowl')
   await tap(page, 'Back')
   await tap(page, 'Back')
   await tap(page, 'Back')
@@ -732,7 +732,7 @@ test('changing carbs drops the source tag from Food notes, unless she wrote the 
   await past(page).nth(2).click()
   await field(page, 'Food notes').fill('2 × cup, Estimate')
   await field(page, 'Carbs (g)').fill('31')
-  expect(await field(page, 'Food notes').inputValue()).toBe('2 × cup, Estimate')
+  expect(await field(page, 'Food notes').inputValue()).toBe('2 × cup')
 })
 
 test('the past meals and change screens are dark with light text', async () => {

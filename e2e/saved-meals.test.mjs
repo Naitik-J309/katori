@@ -295,3 +295,12 @@ test.each([
   await status(page, 'Saved')
   expect((await stored(page))[0].note).toBe(wanted)
 })
+
+test('2: new carbs typed key by key take the source word only, never one of hers', async () => {
+  const { page } = await open([meal({ note: '1 × cup, Label, Label torn off' })])
+  await tap(page, 'Past meals')
+  await past(page).click()
+  await field(page, 'Carbs (g)').fill('')
+  await field(page, 'Carbs (g)').pressSequentially('31')
+  expect(await field(page, 'Food notes').inputValue()).toBe('1 × cup, Label torn off')
+})

@@ -319,8 +319,16 @@ function Add(props: { typed?: string; back: () => void; go: (next: Screen) => vo
   )
 }
 
-// The source tag Find a dish ends a note with. It no longer holds once she changes the carbs.
-const SOURCE_TAG = /, (Measured|Label|Estimate)$/
+// The source word Find a dish puts after "1 × bowl". It no longer holds once she changes the carbs.
+const SOURCE_TAG = /×.*?, (Measured|Label|Estimate)\b|, (Measured|Label|Estimate)$/
+
+// `note` without the source word that came with `from`, wherever it now sits. Her own words stay.
+function withoutSource(note: string, from: string) {
+  const found = from.match(SOURCE_TAG)
+  const tag = found?.[1] ?? found?.[2]
+  if (!tag) return note
+  return note.replace(new RegExp(`^\\s*${tag}\\s*(,\\s*|$)|,\\s*${tag}(?![\\p{L}\\p{N}])`, 'u'), '')
+}
 
 // Saves a new meal, or with `remove` changes a past one. Both throw when nothing was stored; the
 // screen then stays as typed.
@@ -330,7 +338,8 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
   // A repeat is a new meal, so only a past meal being changed keeps its date.
   const date = (remove && draft.date) || today()
   const [note, setNote] = useState(draft.note)
-  const [ownNote, setOwnNote] = useState(false)
+  // Once only, so a later key in the carbs box never takes one of her own words.
+  const [sourceDropped, setSourceDropped] = useState(false)
   const [status, setStatus] = useState('')
   const [calories, setCalories] = useState(String(draft.calories ?? ''))
   const [ownCalories, setOwnCalories] = useState(false)
@@ -383,7 +392,8 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
               placeholder={shownNumber(null)}
               defaultValue={draft.carbs ?? ''}
               onChange={() => {
-                if (!ownNote) setNote(draft.note.replace(SOURCE_TAG, ''))
+                if (!sourceDropped) setNote(withoutSource(note, draft.note))
+                setSourceDropped(true)
                 // A new dish's calories no longer fit carbs she has changed.
                 if (draft.dish && !ownCalories) setCalories('')
               }}
@@ -400,10 +410,7 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
             name="note"
             autoComplete="off"
             value={note}
-            onChange={(event) => {
-              setNote(event.target.value)
-              setOwnNote(true)
-            }}
+            onChange={(event) => setNote(event.target.value)}
           />
         </label>
         <label>

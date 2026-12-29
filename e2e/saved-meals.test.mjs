@@ -410,3 +410,101 @@ test('3: a Save screen left open past midnight takes the new day', async () => {
   await status(page, 'Saved')
   expect((await stored(page))[0].date).toBe(TOMORROW)
 })
+
+// The two screens with their own Delete and Undo.
+const LISTS = {
+  meals: {
+    key: 'katori.meals',
+    title: 'Past meals',
+    change: 'Change this meal',
+    rows: past,
+    items: (n) => Array.from({ length: n }, (_, i) => meal({ name: `Toast ${i + 1}` })),
+  },
+  foods: {
+    key: 'katori.low',
+    title: 'Low?',
+    change: 'Change this food',
+    rows: (page) => page.getByRole('list', { name: 'Quick foods' }).getByRole('button'),
+    items: (n) => Array.from({ length: n }, (_, i) => ({ name: `Sweet ${i + 1}`, carbs: 10, note: '' })),
+  },
+}
+
+// Opens the list on a phone-sized window and the first item's change screen.
+async function toDelete(kind, size) {
+  const all = kind.items(size)
+  const { page } = kind.key === 'katori.low' ? await open(undefined, all) : await open(all)
+  await page.setViewportSize({ width: 390, height: 664 })
+  await tap(page, kind.title)
+  await kind.rows(page).first().click()
+  await heading(page, kind.change)
+  return { page, all }
+}
+
+// Where to tap `name`: near its left end, its middle or its right end.
+async function spot(page, name, end) {
+  await button(page, name).scrollIntoViewIfNeeded()
+  const { x, y, width, height } = await button(page, name).boundingBox()
+  return [{ left: x + 6, middle: x + width / 2, right: x + width - 6 }[end], y + height / 2]
+}
+
+async function doubleTap(page, [x, y]) {
+  await page.mouse.click(x, y)
+  await page.mouse.click(x, y)
+}
+
+const listed = async (page, kind) => JSON.parse(await raw(page, kind.key))
+
+const TAPS = Object.keys(LISTS).flatMap((name) =>
+  [2, 15].flatMap((size) => ['left', 'middle', 'right'].map((end) => [name, size, end])),
+)
+
+test.each(TAPS)('2: %s, list of %i: double tap on the %s of Delete', async (name, size, end) => {
+  const kind = LISTS[name]
+  const { page, all } = await toDelete(kind, size)
+  await doubleTap(page, await spot(page, 'Delete', end))
+  await heading(page, kind.title)
+  expect(await listed(page, kind)).toEqual(all.slice(1))
+  expect(await count(page, 'Deleted')).toBe(1)
+  expect(await button(page, 'Undo').count()).toBe(1)
+})
+
+test.each(TAPS)('2: %s, list of %i: double tap on the %s of Undo', async (name, size, end) => {
+  const kind = LISTS[name]
+  const { page, all } = await toDelete(kind, size)
+  await tap(page, 'Delete')
+  await heading(page, kind.title)
+  await page.waitForTimeout(600)
+  await doubleTap(page, await spot(page, 'Undo', end))
+  await heading(page, kind.title)
+  expect(await listed(page, kind)).toEqual(all)
+  expect(await button(page, 'Undo').count()).toBe(0)
+})
+
+test.each(Object.keys(LISTS))('2: %s: Undo after half a second brings it back', async (name) => {
+  const kind = LISTS[name]
+  const { page, all } = await toDelete(kind, 2)
+  await tap(page, 'Delete')
+  await page.waitForTimeout(600)
+  await tap(page, 'Undo')
+  await expect.poll(() => listed(page, kind)).toEqual(all)
+})
+
+test.each(Object.keys(LISTS))('2: %s: Back right after Delete works', async (name) => {
+  const { page } = await toDelete(LISTS[name], 2)
+  await tap(page, 'Delete')
+  await tap(page, 'Back')
+  await heading(page, 'Usual meals')
+})
+
+test('2: quick taps on More all count', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await field(page, 'Dish name').fill('Sample dal')
+  await page.getByRole('button', { name: /Sample dal/ }).click()
+  const more = await spot(page, 'More', 'middle')
+  await doubleTap(page, more)
+  await page.mouse.click(...more)
+  await tap(page, 'Next')
+  expect(await field(page, 'Food notes').inputValue()).toBe('2.5 × small bowl, Estimate')
+})

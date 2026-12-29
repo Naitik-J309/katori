@@ -618,6 +618,7 @@ test('"Delete" then "Undo" brings the identical record back to the same place', 
   expect(await past(page).count()).toBe(2)
   expect(await stored(page)).toStrictEqual([list[0], list[2]])
 
+  await page.waitForTimeout(600) // a quicker tap on the same spot counts as a double tap
   await tap(page, 'Undo')
   await expect.poll(() => past(page).count()).toBe(3)
   expect(await stored(page)).toStrictEqual(list)

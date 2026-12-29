@@ -25,6 +25,19 @@ type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & {
 }
 type Deleted = { meal: Meal; index: number }
 
+// Delete and Undo redraw the screen, so a double tap's second tap would land on whatever is there
+// next. For half a second a tap on the same spot is dropped.
+export function dropSecondTap(first: { clientX: number; clientY: number }) {
+  const { clientX, clientY } = first
+  const drop = (next: MouseEvent) => {
+    if (Math.hypot(next.clientX - clientX, next.clientY - clientY) > 44) return
+    next.preventDefault()
+    next.stopPropagation()
+  }
+  window.addEventListener('click', drop, true)
+  setTimeout(() => window.removeEventListener('click', drop, true), 500)
+}
+
 // ponytail: screens are plain state, so the browser's back button leaves the app; use the
 // History API if that gets in the way.
 type Screen =
@@ -237,7 +250,13 @@ function Past(props: {
       <div className="bottom undo">
         <p role="status">{props.status}</p>
         {props.undo && (
-          <button type="button" onClick={props.undo}>
+          <button
+            type="button"
+            onClick={(event) => {
+              dropSecondTap(event)
+              props.undo?.()
+            }}
+          >
             Undo
           </button>
         )}
@@ -447,7 +466,13 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
           Save
         </button>
         {remove && (
-          <button type="button" onClick={() => store(remove)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              dropSecondTap(event)
+              store(remove)
+            }}
+          >
             Delete
           </button>
         )}

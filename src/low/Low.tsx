@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { Header, Unread } from '../App'
+import { dropSecondTap, Header, Unread } from '../App'
 import { addFood, changeFood, type Food, restoreFood, savedFoods } from './foods'
 import './low.css'
 
@@ -75,7 +75,13 @@ export function Low({ back }: { back: () => void }) {
       <div className="bottom undo">
         <p role="status">{status}</p>
         {deleted && (
-          <button type="button" onClick={() => undo(deleted)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              dropSecondTap(event)
+              undo(deleted)
+            }}
+          >
             Undo
           </button>
         )}
@@ -145,7 +151,13 @@ function Edit(props: { food?: Food; back: () => void; save: (food: Food) => void
           Save
         </button>
         {remove && (
-          <button type="button" onClick={() => store(remove)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              dropSecondTap(event)
+              store(remove)
+            }}
+          >
             Delete
           </button>
         )}

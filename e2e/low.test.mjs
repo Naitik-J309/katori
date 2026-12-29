@@ -329,6 +329,7 @@ test('"Undo" is gone after leaving the list, also when the only food was deleted
   await button(page, 'Undo').waitFor()
   await see(page, EMPTY)
   await button(page, 'Add a food').waitFor()
+  await page.waitForTimeout(600) // past the double-tap guard
 
   await tap(page, 'Back')
   await tap(page, 'Low?')
@@ -341,6 +342,7 @@ test('"Undo" is gone after leaving the list, also when the only food was deleted
   await rows(page).click()
   await tap(page, 'Delete')
   await button(page, 'Undo').waitFor()
+  await page.waitForTimeout(600) // a quicker tap on the same spot counts as a double tap
   await tap(page, 'Add a food')
   await tap(page, 'Back')
   await heading(page, 'Low?')

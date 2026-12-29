@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FindDish } from './find/FindDish'
 import { sample } from './find/sample-foods'
@@ -14,6 +14,7 @@ import {
   today,
   usualMeals,
 } from './meals'
+import { SugarLine, useSugar } from './sugar/sugar'
 import { useUpdate } from './update'
 
 // A meal about to be saved. `last` is the date of the meal being repeated; `dish` marks one
@@ -97,9 +98,10 @@ export function App() {
       <Save
         draft={meal}
         back={past}
-        save={(next) => {
+        sugar={meal.sugar}
+        save={(next, said = 'Saved') => {
           setMeals(changeMeal(index, meal, next))
-          go({ at: 'past', status: 'Saved' })
+          go({ at: 'past', status: said })
         }}
         remove={() => {
           setMeals(changeMeal(index, meal))
@@ -227,7 +229,9 @@ function Past(props: {
                 className="card row"
                 onClick={() => props.go({ at: 'change', index, meal })}
               >
-                <What meal={meal} />
+                <What meal={meal}>
+                  <SugarLine sugar={meal.sugar} />
+                </What>
                 <span className="muted">{meal.date}</span>
               </button>
             </li>
@@ -246,7 +250,7 @@ function Past(props: {
   )
 }
 
-function What({ meal }: { meal: Meal }) {
+function What({ meal, children }: { meal: Meal; children?: ReactNode }) {
   return (
     <span className="what">
       <span>{meal.name || 'Unnamed meal'}</span>
@@ -258,6 +262,7 @@ function What({ meal }: { meal: Meal }) {
           carbs
         </span>
       )}
+      {children}
     </span>
   )
 }
@@ -332,8 +337,16 @@ function withoutSource(note: string, from: string) {
 
 // Saves a new meal, or with `remove` changes a past one. Both throw when nothing was stored; the
 // screen then stays as typed.
-function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => void; remove?: () => void }) {
+function Save(props: {
+  draft: Draft
+  back: () => void
+  save: (meal: Meal, said?: string) => void
+  remove?: () => void
+  sugar?: unknown
+}) {
   const { draft, back, save, remove } = props
+  // Shown on a past meal only; a new meal or a repeat never takes a reading.
+  const reading = useSugar(props.sugar)
   const carbsBox = draft.dish || remove
   // A repeat is a new meal, so only a past meal being changed keeps its date.
   const date = (remove && draft.date) || today()
@@ -350,14 +363,16 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
     const text = (field: string) => String(typed.get(field) ?? '').trim()
     // Number('') is 0, so an empty calories box stays unknown.
     const carbs = text('carbs')
+    const { sugar, unfinished } = remove ? reading.read() : {}
     const meal = {
+      ...(sugar !== undefined && { sugar }),
       name: text('name'),
       carbs: carbsBox ? (carbs ? Number(carbs) : null) : draft.carbs,
       calories: calories ? Number(calories) : null,
       note: text('note'),
       date: text('date') || date,
     }
-    store(() => save(meal))
+    store(() => save(meal, unfinished ? 'Saved. The time was not finished.' : undefined))
   }
 
   function store(write: () => void) {
@@ -431,6 +446,7 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
           Date
           <input name="date" type="date" defaultValue={date} />
         </label>
+        {remove && reading.boxes}
         <p role="status">{status}</p>
         <button type="submit" className="primary bottom">
           Save

@@ -1,3 +1,5 @@
+import type { Sugar } from './sugar/sugar'
+
 // An unknown number is null, never 0.
 export type Meal = {
   name: string
@@ -6,6 +8,7 @@ export type Meal = {
   note: string
   date: string // YYYY-MM-DD
   was?: (number | null)[] // carbs it had before a fix, so it stays the same usual meal
+  sugar?: Sugar // one reading after the meal, checked where it is shown
 }
 
 const KEY = 'katori.meals'

@@ -74,7 +74,10 @@ export function restoreMeal(index: number, meal: Meal): Meal[] {
 // Same name (or note) with new carbs is the same meal put right; anything else is another meal.
 function fixed(old: Meal, next: Meal): Meal {
   if (!label(old)[1] || JSON.stringify(label(old)) !== JSON.stringify(label(next))) return next
-  const was = [...(old.was ?? []), ...(old.carbs === next.carbs ? [] : [old.carbs])]
+  const had = [...(old.was ?? []), ...(old.carbs === next.carbs ? [] : [old.carbs])]
+  // Put back to carbs it had before: what came after them was never true, so it joins nothing.
+  const back = had.indexOf(next.carbs)
+  const was = back < 0 ? had : had.slice(0, back)
   return was.length ? { ...next, was } : next
 }
 

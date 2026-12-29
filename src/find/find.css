@@ -13,6 +13,8 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: var(--t-body) var(--font);
+  /* A long word or web address wraps; without this it widens the whole page. */
+  overflow-wrap: anywhere;
 }
 .find h1 {
   font-size: var(--t-title);
@@ -68,10 +70,6 @@ body {
 .find-muted {
   color: var(--muted);
 }
-/* A credit line may hold a long web address. */
-.find-credit {
-  overflow-wrap: anywhere;
-}
 .find-warning {
   color: var(--accent);
 }
@@ -86,6 +84,7 @@ body {
   gap: var(--s3);
 }
 .find-stepper button {
+  flex: none;
   width: var(--btn);
   height: var(--btn);
   border-radius: 50%;
@@ -99,7 +98,8 @@ body {
   margin-top: var(--s4);
 }
 .find-measures button {
-  flex: 1;
+  /* From its own width, so a long portion takes a row instead of being broken up. */
+  flex: 1 1 auto;
   background: none;
   border: var(--border) solid var(--edge);
   border-radius: var(--r-tile);

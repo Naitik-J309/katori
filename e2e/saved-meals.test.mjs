@@ -508,3 +508,82 @@ test('2: quick taps on More all count', async () => {
   await tap(page, 'Next')
   expect(await field(page, 'Food notes').inputValue()).toBe('2.5 × small bowl, Estimate')
 })
+
+// Damage that turns up after a screen is open. `bad item` keeps the good ones where they were,
+// so only the check of every item stands between them and a write.
+const DAMAGE = {
+  'not JSON': () => '{bad',
+  'one bad item': (all) => JSON.stringify([...all, { name: 'Odd', carbs: 'lots', note: '', date: TODAY }]),
+}
+
+// Each one stops just short of writing, and gives the tap that would write.
+const ACTIONS = {
+  save: async (page, kind) => {
+    await tap(page, 'Back')
+    await heading(page, kind.title)
+    if (kind.key === 'katori.low') {
+      await tap(page, 'Add a food')
+      await field(page, 'Name').fill('Sample sweet')
+    } else {
+      await tap(page, 'Back')
+      await newMeal(page)
+    }
+    return () => tap(page, 'Save')
+  },
+  change: async (page) => {
+    await field(page, 'Name').fill('Changed')
+    return () => tap(page, 'Save')
+  },
+  delete: async (page) => () => tap(page, 'Delete'),
+  undo: async (page, kind) => {
+    await tap(page, 'Delete')
+    await heading(page, kind.title)
+    await page.waitForTimeout(600)
+    return () => tap(page, 'Undo')
+  },
+}
+
+const HARMS = Object.keys(LISTS).flatMap((name) =>
+  Object.keys(DAMAGE).flatMap((damage) => Object.keys(ACTIONS).map((action) => [name, damage, action])),
+)
+
+test.each(HARMS)('5a: %s, %s: %s does not write over it', async (name, damage, action) => {
+  const kind = LISTS[name]
+  const { page, all } = await toDelete(kind, 2)
+  const write = await ACTIONS[action](page, kind)
+  const damaged = DAMAGE[damage](all)
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [kind.key, damaged])
+  await write()
+  await status(page, 'Not saved')
+  expect(await raw(page, kind.key)).toBe(damaged)
+})
+
+test.each(['change', 'delete'])('5b: after another tab saves, %s here touches no meal', async (action) => {
+  const { page } = await open([meal()])
+  await changeFirst(page)
+  const write = await ACTIONS[action](page)
+
+  const other = await page.context().newPage()
+  other.setDefaultTimeout(5000)
+  await other.goto(url)
+  await addMeal(other)
+  await status(other, 'Saved')
+  const theirs = await raw(other, 'katori.meals')
+  expect(JSON.parse(theirs)).toHaveLength(2)
+
+  await write()
+  await status(page, 'Not saved')
+  expect(await raw(page, 'katori.meals')).toBe(theirs)
+})
+
+test('5c: the app asks the browser to keep her data when it starts', async () => {
+  const { page } = await open()
+  await page.addInitScript(() => {
+    navigator.storage.persist = async () => {
+      window.askedToKeep = true
+      return true
+    }
+  })
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => window.askedToKeep)).toBe(true)
+})

@@ -10,19 +10,37 @@ export type Meal = {
 
 const KEY = 'katori.meals'
 
-// Throws if the stored list cannot be read, so that it is never written over.
-// ponytail: one localStorage list, rewritten on each save; move to IndexedDB if it nears the 5 MB limit.
-function read(): Meal[] {
-  return JSON.parse(localStorage.getItem(KEY) ?? '[]')
+// Throws unless the stored text is a list of items that pass `ok`, so that damaged data is never
+// written over.
+export function readList<T>(key: string, ok: (item: Partial<T>) => boolean): T[] {
+  const list = JSON.parse(localStorage.getItem(key) ?? '[]')
+  if (!Array.isArray(list) || !list.every((item) => item && ok(item))) throw new Error(`cannot read ${key}`)
+  return list
 }
 
-export function savedMeals(): Meal[] {
+// What a screen shows: null when the saved list cannot be read, which is not the same as empty.
+export function savedList<T>(read: () => T[]): T[] | null {
   try {
-    return read()
+    // With no storage at all, as when the tests draw the app outside a browser, nothing is saved.
+    return typeof localStorage === 'undefined' ? [] : read()
   } catch {
-    return []
+    return null
   }
 }
+
+// ponytail: one localStorage list, rewritten on each save; move to IndexedDB if it nears the 5 MB limit.
+const read = () =>
+  readList<Meal>(
+    KEY,
+    (meal) =>
+      typeof meal.date === 'string' &&
+      typeof meal.name === 'string' &&
+      typeof meal.note === 'string' &&
+      (meal.carbs === null || typeof meal.carbs === 'number') &&
+      (meal.was === undefined || Array.isArray(meal.was)),
+  )
+
+export const savedMeals = () => savedList(read)
 
 // Newest first. Throws when the meal was not stored.
 export function addMeal(meal: Meal): Meal[] {

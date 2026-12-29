@@ -1,20 +1,20 @@
+import { readList, savedList } from '../meals'
+
 // Her own quick foods, in the order she added them. Unknown carbs are null, never 0.
 export type Food = { name: string; carbs: number | null; note: string }
 
 const KEY = 'katori.low'
 
-// Throws if the stored list cannot be read, so that it is never written over.
-function read(): Food[] {
-  return JSON.parse(localStorage.getItem(KEY) ?? '[]')
-}
+const read = () =>
+  readList<Food>(
+    KEY,
+    (food) =>
+      typeof food.name === 'string' &&
+      typeof food.note === 'string' &&
+      (food.carbs === null || typeof food.carbs === 'number'),
+  )
 
-export function savedFoods(): Food[] {
-  try {
-    return read()
-  } catch {
-    return []
-  }
-}
+export const savedFoods = () => savedList(read)
 
 // Stores the list after `edit`. Throws when it was not stored.
 function rewrite(edit: (foods: Food[]) => void): Food[] {

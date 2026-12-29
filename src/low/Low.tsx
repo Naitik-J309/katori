@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { Header } from '../App'
+import { Header, Unread } from '../App'
 import { addFood, changeFood, type Food, restoreFood, savedFoods } from './foods'
 import './low.css'
 
@@ -44,7 +44,9 @@ export function Low({ back }: { back: () => void }) {
   return (
     <main>
       <Header title="Low?" back={back} />
-      {foods.length === 0 ? (
+      {foods === null ? (
+        <Unread what="foods" />
+      ) : foods.length === 0 ? (
         <p>You can add your own foods here.</p>
       ) : (
         <ul aria-label="Quick foods">

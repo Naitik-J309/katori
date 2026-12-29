@@ -121,14 +121,14 @@ export function App() {
 }
 
 function Home(props: {
-  meals: Meal[]
+  meals: Meal[] | null
   status?: string
   update?: () => void
   closeAddLine?: () => void
   go: (next: Screen) => void
 }) {
   const { meals, status, update, closeAddLine, go } = props
-  const usual = usualMeals(meals, today())
+  const usual = usualMeals(meals ?? [], today())
   return (
     <main>
       <nav>
@@ -150,7 +150,9 @@ function Home(props: {
         </div>
       )}
       <h1>Usual meals</h1>
-      {meals.length === 0 ? (
+      {meals === null ? (
+        <Unread what="meals" />
+      ) : meals.length === 0 ? (
         <Empty />
       ) : usual.length === 0 ? (
         <p className="muted">Nothing saved in the last 14 days.</p>
@@ -198,7 +200,7 @@ function Home(props: {
 }
 
 function Past(props: {
-  meals: Meal[]
+  meals: Meal[] | null
   status?: string
   undo?: () => void
   back: () => void
@@ -206,13 +208,15 @@ function Past(props: {
 }) {
   // By date; meals of one date stay newest saved first. `index` is the place in storage, which
   // tells two identical meals apart.
-  const newest = props.meals
+  const newest = (props.meals ?? [])
     .map((meal, index) => ({ meal, index }))
     .sort((a, b) => b.meal.date.localeCompare(a.meal.date))
   return (
     <main>
       <Header title="Past meals" back={props.back} />
-      {newest.length === 0 ? (
+      {props.meals === null ? (
+        <Unread what="meals" />
+      ) : newest.length === 0 ? (
         <Empty />
       ) : (
         <ul aria-label="Past meals">
@@ -263,6 +267,14 @@ const Empty = () => (
     <Bowl className="icon big" />
     <h2>No meals yet</h2>
     <p>Add a meal once. Next time, it is here.</p>
+  </div>
+)
+
+// Said in place of the list, so damaged data never looks like a list she has not started.
+export const Unread = ({ what }: { what: 'meals' | 'foods' }) => (
+  <div className="empty">
+    <h2>Saved {what} can't be read</h2>
+    <p>Katori has left them as they are, so new {what} can't be saved.</p>
   </div>
 )
 

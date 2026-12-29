@@ -404,12 +404,12 @@ test('a save, delete or undo the phone cannot store says "Not saved" and changes
   expect(await foods(page)).toEqual([])
 })
 
-test('stored text that is not JSON shows an empty list and is not overwritten', async () => {
+test('stored text that is not JSON is said to be unreadable and is not overwritten', async () => {
   const { page } = await open()
   await page.evaluate(() => localStorage.setItem('katori.low', 'not json {'))
   await page.reload()
   await tap(page, 'Low?')
-  await see(page, EMPTY)
+  await see(page, "Saved foods can't be read")
   expect(await rows(page).count()).toBe(0)
   await tap(page, 'Add a food')
   await fill(page, 'Sample sweet')

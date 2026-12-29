@@ -1,0 +1,297 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+import { build } from 'vite'
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
+
+vi.setConfig({ testTimeout: 40_000 })
+
+let temp
+let browser
+let server
+let url
+
+beforeAll(async () => {
+  temp = await mkdtemp(join(tmpdir(), 'katori-e2e-'))
+  const dist = join(temp, 'dist')
+  // vitest sets NODE_ENV to "test", which would not give the build she gets.
+  const before = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    await build({ root, logLevel: 'error', build: { outDir: dist, emptyOutDir: true } })
+  } finally {
+    process.env.NODE_ENV = before
+  }
+  server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost')
+    const file = pathname === '/' ? '/index.html' : pathname
+    try {
+      const body = await readFile(join(dist, file))
+      response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' })
+      response.end(body)
+    } catch {
+      response.writeHead(404).end()
+    }
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  url = `http://localhost:${server.address().port}/`
+  browser = await chromium.launch({ channel: 'chrome' })
+}, 90_000)
+
+afterAll(async () => {
+  await browser?.close()
+  server?.close()
+  server?.closeAllConnections()
+  if (temp) await rm(temp, { recursive: true, force: true })
+})
+
+// Her local date is a day ahead of the UTC date at this moment.
+const NOW = new Date('2026-03-10T12:00:00Z')
+const TODAY = '2026-03-11'
+
+// A fresh browser profile. A string is stored as it is, a list as JSON.
+async function open(meals, foods) {
+  const context = await browser.newContext({ timezoneId: 'Pacific/Kiritimati' })
+  onTestFinished(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.clock.setFixedTime(NOW)
+  await page.goto(url)
+  for (const [key, value] of Object.entries({ 'katori.meals': meals, 'katori.low': foods })) {
+    if (value === undefined) continue
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    await page.evaluate(([key, text]) => localStorage.setItem(key, text), [key, text])
+  }
+  await page.reload()
+  return { page, errors }
+}
+
+const meal = (over) => ({ name: 'Toast', carbs: 30, calories: null, note: '', date: TODAY, ...over })
+
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const tap = (page, name) => button(page, name).click()
+const field = (page, label) => page.getByLabel(label, { exact: true })
+const cards = (page) => page.getByRole('list', { name: 'Usual meals' }).getByRole('button')
+const past = (page) => page.getByRole('list', { name: 'Past meals' }).getByRole('button')
+const see = (page, text) => page.getByText(text).first().waitFor()
+const count = (page, text) => page.getByText(text).count()
+const raw = (page, key) => page.evaluate((key) => localStorage.getItem(key), key)
+const stored = async (page) => JSON.parse(await raw(page, 'katori.meals'))
+const status = (page, text) =>
+  expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe(text)
+
+async function addMeal(page) {
+  await tap(page, 'Add a meal')
+  await page.keyboard.type('15')
+  await tap(page, 'Next')
+  await tap(page, 'Save')
+}
+
+async function addFood(page) {
+  await tap(page, 'Add a food')
+  await field(page, 'Name').fill('Sample sweet')
+  await tap(page, 'Save')
+}
+
+const UNREAD = "Saved meals can't be read"
+const UNREAD_FOODS = "Saved foods can't be read"
+const NONE = 'No meals yet'
+const NO_FOODS = 'You can add your own foods here.'
+
+const list = (over) => JSON.stringify([meal(over)])
+
+test.each([
+  ['not JSON', '{bad'],
+  ['null', 'null'],
+  ['an object', '{}'],
+  ['a null item', '[null]'],
+  ['empty text', ''],
+  ['a date that is not text', list({ date: 5 })],
+  ['a name that is not text', list({ name: 1 })],
+  ['a note that is not text', list({ note: null })],
+])('4: damaged meals (%s) are said to be unreadable and are kept', async (_, damaged) => {
+  const { page, errors } = await open(damaged)
+  await see(page, UNREAD)
+  expect(await count(page, NONE)).toBe(0)
+  for (const name of ['Add a meal', 'Low?', 'Past meals']) expect(await button(page, name).count()).toBe(1)
+
+  await tap(page, 'Past meals')
+  await see(page, UNREAD)
+  expect(await count(page, NONE)).toBe(0)
+  await tap(page, 'Back')
+
+  await addMeal(page)
+  await status(page, 'Not saved')
+  await page.reload()
+  await see(page, UNREAD)
+  expect(await raw(page, 'katori.meals')).toBe(damaged)
+  expect(errors).toEqual([])
+})
+
+test.each([
+  ['not JSON', '{bad'],
+  ['null', 'null'],
+  ['an object', '{}'],
+  ['a null item', '[null]'],
+  ['a name that is not text', '[{"name":1}]'],
+  ['carbs that are an object', '[{"name":"Sample sweet","carbs":{},"note":""}]'],
+])('4: damaged foods (%s) are said to be unreadable and are kept', async (_, damaged) => {
+  const { page, errors } = await open(undefined, damaged)
+  await tap(page, 'Low?')
+  await see(page, UNREAD_FOODS)
+  expect(await count(page, NO_FOODS)).toBe(0)
+  await addFood(page)
+  await status(page, 'Not saved')
+  expect(await raw(page, 'katori.low')).toBe(damaged)
+  expect(errors).toEqual([])
+})
+
+test('4: damaged meals leave "Low?" working', async () => {
+  const { page } = await open('{bad')
+  await tap(page, 'Low?')
+  await see(page, NO_FOODS)
+  await addFood(page)
+  await status(page, 'Saved')
+})
+
+test('4: damaged foods leave meals working', async () => {
+  const { page } = await open(undefined, '{bad')
+  await addMeal(page)
+  await status(page, 'Saved')
+  expect(await cards(page).count()).toBe(1)
+})
+
+test.each([
+  ['nothing stored', undefined],
+  ['an empty list', '[]'],
+])('4: %s still says there is nothing yet', async (_, text) => {
+  const { page } = await open(text, text)
+  await see(page, NONE)
+  expect(await count(page, "can't be read")).toBe(0)
+  await tap(page, 'Past meals')
+  await see(page, NONE)
+  await tap(page, 'Back')
+  await tap(page, 'Low?')
+  await see(page, NO_FOODS)
+  expect(await count(page, "can't be read")).toBe(0)
+})
+
+test('4: a good meal with no calories entry, and one with `was`, still load', async () => {
+  const bare = { name: 'Old soup', carbs: 12, note: '', date: TODAY }
+  const { page } = await open([bare, meal({ name: 'Red soup', carbs: 35, was: [null, 42] })])
+  await cards(page).first().waitFor()
+  expect(await cards(page).count()).toBe(2)
+  await tap(page, 'Past meals')
+  expect(await past(page).count()).toBe(2)
+  expect(await count(page, "can't be read")).toBe(0)
+})
+
+// From home or the list, changes the carbs of the nth past meal and saves.
+async function setCarbs(page, nth, carbs) {
+  if (await button(page, 'Past meals').count()) await tap(page, 'Past meals')
+  await past(page).nth(nth).click()
+  await field(page, 'Carbs (g)').fill(String(carbs))
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+}
+
+const thali = (carbs, day) => meal({ name: 'Thali', carbs, date: `2026-03-${day}` })
+const toast = meal({ date: '2026-03-05' })
+const usual = [thali(60, '10'), thali(90, '09'), thali(90, '08'), thali(90, '07'), toast, toast]
+
+test.each([
+  [60, 90, 0],
+  [90, 60, 1],
+])('3: %i changed to %i and back leaves home as it was', async (from, to, nth) => {
+  const { page } = await open(usual)
+  await cards(page).first().waitFor()
+  const before = await cards(page).allInnerTexts()
+  expect(before).toHaveLength(3)
+
+  await setCarbs(page, nth, to)
+  await setCarbs(page, nth, from)
+  await tap(page, 'Back')
+  expect(await cards(page).allInnerTexts()).toEqual(before)
+  expect(await stored(page)).toEqual(usual)
+})
+
+test.each([
+  ['90 > 70 > 90', 90, [70, 90], undefined],
+  ['90 > 70 > 80 > 70', 90, [70, 80, 70], [90]],
+  ['not known > 25', null, [25], [null]],
+  ['42 > 35', 42, [35], [42]],
+])('3: %s keeps only what it was before, as one card', async (_, from, steps, was) => {
+  const { page } = await open([meal({ carbs: from }), meal({ carbs: from })])
+  for (const carbs of steps) {
+    await setCarbs(page, 0, carbs)
+    expect((await stored(page))[0].was ?? []).not.toContain(carbs)
+  }
+  expect((await stored(page))[0].was).toEqual(was)
+  await tap(page, 'Back')
+  expect(await cards(page).count()).toBe(1)
+})
+
+// Opens Sample dal, types `note`, changes the carbs when given, and saves.
+async function saveDal(note, carbs) {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await field(page, 'Dish name').fill('Sample dal')
+  await page.getByRole('button', { name: /Sample dal/ }).click()
+  await tap(page, 'Next')
+  await field(page, 'Food notes').fill(note)
+  if (carbs) await field(page, 'Carbs (g)').fill(carbs)
+  const box = await field(page, 'Food notes').inputValue()
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  return { box, note: (await stored(page))[0].note }
+}
+
+test.each([
+  ['1 × small bowl, Measured, with ghee', '1 × small bowl, with ghee'],
+  ['1 × small bowl, Measured with ghee', '1 × small bowl with ghee'],
+  ['ghee, 1 × small bowl, Measured', 'ghee, 1 × small bowl'],
+  ['1 × small bowl, Measured ', '1 × small bowl'],
+  ['my bowl, Measured', 'my bowl'],
+  ['Measured', ''],
+])('2: a dish noted "%s" loses the source word with new carbs', async (typed, wanted) => {
+  const { box, note } = await saveDal(typed, '60')
+  expect(box.trim()).toBe(wanted)
+  expect(note).toBe(wanted)
+})
+
+test.each(['my blue bowl', 'Measured twice'])('2: a dish noted "%s" keeps her words', async (typed) => {
+  expect(await saveDal(typed, '60')).toEqual({ box: typed, note: typed })
+})
+
+test('2: with the carbs unchanged the note is saved as typed', async () => {
+  const typed = '1 × small bowl, Measured, with ghee'
+  expect(await saveDal(typed)).toEqual({ box: typed, note: typed })
+})
+
+test.each([
+  ['1 × cup, Label', '1 × cup, Label ', '1 × cup'],
+  ['1 × cup, Label', '1 × cup, Label with milk', '1 × cup with milk'],
+  ['1 × cup, Label', '1 × cup, Label, with milk', '1 × cup, with milk'],
+  ['1 × small bowl, Measured, with ghee', null, '1 × small bowl, with ghee'],
+  ['with lemon', null, 'with lemon'],
+  ['jar, Label torn off', null, 'jar, Label torn off'],
+])('2: a past meal noted "%s", edited to %j, then new carbs', async (seeded, typed, wanted) => {
+  const { page } = await open([meal({ note: seeded })])
+  await tap(page, 'Past meals')
+  await past(page).click()
+  if (typed) await field(page, 'Food notes').fill(typed)
+  await field(page, 'Carbs (g)').fill('31')
+  expect((await field(page, 'Food notes').inputValue()).trim()).toBe(wanted)
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect((await stored(page))[0].note).toBe(wanted)
+})

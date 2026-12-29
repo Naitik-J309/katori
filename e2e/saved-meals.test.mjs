@@ -268,25 +268,35 @@ async function saveDal(note, carbs) {
 }
 
 test.each([
-  ['1 × small bowl, Measured, with ghee', '1 × small bowl, with ghee'],
-  ['1 × small bowl, Measured with ghee', '1 × small bowl with ghee'],
-  ['ghee, 1 × small bowl, Measured', 'ghee, 1 × small bowl'],
-  ['1 × small bowl, Measured ', '1 × small bowl'],
-  ['my bowl, Measured', 'my bowl'],
-  ['Measured', ''],
+  ['1 × small bowl, Estimate, with ghee', '1 × small bowl, with ghee'],
+  ['1 × small bowl, Estimate with ghee', '1 × small bowl with ghee'],
+  ['ghee, 1 × small bowl, Estimate', 'ghee, 1 × small bowl'],
+  ['1 × small bowl, Estimate ', '1 × small bowl'],
+  ['my bowl, Estimate', 'my bowl'],
+  ['Estimate', ''],
 ])('2: a dish noted "%s" loses the source word with new carbs', async (typed, wanted) => {
   const { box, note } = await saveDal(typed, '60')
   expect(box.trim()).toBe(wanted)
   expect(note).toBe(wanted)
 })
 
-test.each(['my blue bowl', 'Measured twice'])('2: a dish noted "%s" keeps her words', async (typed) => {
+test.each(['my blue bowl', 'Estimate twice'])('2: a dish noted "%s" keeps her words', async (typed) => {
   expect(await saveDal(typed, '60')).toEqual({ box: typed, note: typed })
 })
 
 test('2: with the carbs unchanged the note is saved as typed', async () => {
-  const typed = '1 × small bowl, Measured, with ghee'
+  const typed = '1 × small bowl, Estimate, with ghee'
   expect(await saveDal(typed)).toEqual({ box: typed, note: typed })
+})
+
+test('1: a saved note saying Measured stays as it is', async () => {
+  const note = '1 × small bowl, Measured'
+  const { page } = await open([meal({ note })])
+  await tap(page, 'Past meals')
+  await past(page).click()
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect((await stored(page))[0].note).toBe(note)
 })
 
 test.each([

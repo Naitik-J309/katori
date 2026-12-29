@@ -15,7 +15,7 @@ export const sample: FoodList = {
       name: 'Sample dal',
       other_names: ['daal', 'dahl'],
       unit: 'g',
-      tag: 'Measured',
+      tag: 'Estimate',
       carbs_100g: 10,
       kcal_100g: 80,
       missing: [],

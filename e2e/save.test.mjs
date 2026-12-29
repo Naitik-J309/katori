@@ -299,7 +299,7 @@ test('a found dish opens the Save screen filled in, and its repeat keeps the cal
   expect(await values(page, ...DISH_BOXES)).toEqual([
     '23',
     'Sample dal',
-    '1.5 × small bowl, Measured',
+    '1.5 × small bowl, Estimate',
     '180',
     TODAY,
   ])
@@ -313,7 +313,7 @@ test('a found dish opens the Save screen filled in, and its repeat keeps the cal
   await field(page, 'Name').fill('Dal at home')
   await tap(page, 'Save')
   await saved(page)
-  const dal = meal({ name: 'Dal at home', carbs: 25, calories: 200, note: '1 × big bowl, Measured' })
+  const dal = meal({ name: 'Dal at home', carbs: 25, calories: 200, note: '1 × big bowl, Estimate' })
   expect(await stored(page)).toEqual([dal])
   expect(await cards(page).innerText()).not.toMatch(/200|kcal|calories/i)
 
@@ -717,7 +717,7 @@ test('changing carbs drops the source tag from Food notes, also from a note she 
 
   await find(page, 'Sample dal')
   await tap(page, 'Next')
-  await field(page, 'Food notes').fill('my bowl, Measured')
+  await field(page, 'Food notes').fill('my bowl, Estimate')
   await field(page, 'Carbs (g)').fill('22')
   expect(await field(page, 'Food notes').inputValue()).toBe('my bowl')
   await tap(page, 'Back')

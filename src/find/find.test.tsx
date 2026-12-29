@@ -94,7 +94,7 @@ describe('what is handed back', () => {
       name: 'Sample dal',
       carbs: 23,
       calories: 180,
-      note: '1.5 × small bowl, Measured',
+      note: '1.5 × small bowl, Estimate',
     })
   })
 
@@ -142,7 +142,7 @@ describe('screens', () => {
 
   test('a chosen dish shows the amount, the numbers, the tag and the source', () => {
     const html = dish('dal', 1.5)
-    for (const text of ['1½', 'about 23 g', 'about 180 calories', 'Measured', 'SAMPLE source A (invented)']) {
+    for (const text of ['1½', 'about 23 g', 'about 180 calories', 'Estimate', 'SAMPLE source A (invented)']) {
       expect(html).toContain(text)
     }
     for (const text of ['aria-label="Less"', 'aria-label="More"', 'big bowl', '100 g', '>Next<']) {
@@ -186,4 +186,16 @@ describe('source files', () => {
       /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(color|background|border[\w-]*)\s*:[^;\n]*\b(white|black|red|green|blue|gr[ae]y|yellow|orange)\b/i
     for (const { file, text } of sources) expect(text, file).not.toMatch(colour)
   })
+})
+
+test('no sample dish says Measured, in the data or on any screen', () => {
+  for (const food of sample.foods) {
+    expect(food.tag).not.toBe('Measured')
+    expect(results(food.name)).toContain(food.name)
+    expect(results(food.name)).not.toContain('Measured')
+    measuresFor(food).forEach((measure, index) => {
+      expect(dish(food.id.replace('sample-', ''), 1, index)).not.toContain('Measured')
+      expect(toResult(food, measure, 1)?.note ?? '').not.toContain('Measured')
+    })
+  }
 })

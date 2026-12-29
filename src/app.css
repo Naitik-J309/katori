@@ -110,13 +110,15 @@ nav {
 .card.row {
   padding: var(--s3) var(--s4);
 }
-.undo {
+.undo,
+.notice {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--s3);
 }
-.undo button {
+.undo button,
+.notice button {
   padding: 0 var(--s5);
 }
 .photo {

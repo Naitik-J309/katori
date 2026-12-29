@@ -12,6 +12,7 @@ import {
   today,
   usualMeals,
 } from './meals'
+import { useUpdate } from './update'
 
 // A meal about to be saved. `last` is the date of the meal being repeated; `dish` marks one
 // from Find a dish, whose carbs she may still change. `date` is set only for a past meal.
@@ -36,6 +37,8 @@ type Screen =
 export function App() {
   const [meals, setMeals] = useState(savedMeals)
   const [screen, setScreen] = useState<Screen>({ at: 'home' })
+  // Offered on home only, so loading it can never lose a meal she is adding or changing.
+  const update = useUpdate()
   // Drawn at once, inside the tap, so that the iPhone lets the number box open the keyboard.
   const go = (next: Screen) => flushSync(() => setScreen(next))
   const home = () => go({ at: 'home' })
@@ -107,10 +110,11 @@ export function App() {
       </main>
     )
   }
-  return <Home meals={meals} status={screen.status} go={go} />
+  return <Home meals={meals} status={screen.status} update={update} go={go} />
 }
 
-function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next: Screen) => void }) {
+function Home(props: { meals: Meal[]; status?: string; update?: () => void; go: (next: Screen) => void }) {
+  const { meals, status, update, go } = props
   const usual = usualMeals(meals, today())
   return (
     <main>
@@ -149,7 +153,19 @@ function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next
         </ul>
       )}
       <p role="status">{status}</p>
-      <button type="button" className="primary bottom" onClick={() => go({ at: 'add' })}>
+      {update && (
+        <div className="bottom notice">
+          <p>A new version is ready</p>
+          <button type="button" onClick={update}>
+            Update
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        className={update ? 'primary' : 'primary bottom'}
+        onClick={() => go({ at: 'add' })}
+      >
         <Icon className="icon" path="M12 5v14M5 12h14" />
         Add a meal
       </button>

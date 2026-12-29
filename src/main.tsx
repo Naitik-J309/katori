@@ -11,6 +11,14 @@ createRoot(document.getElementById('root')!).render(
 )
 
 // Keeps the app opening without internet. There is no worker in `npm run dev`, so that failure is ignored.
-navigator.serviceWorker?.register('/sw.js').catch(() => {})
+navigator.serviceWorker
+  ?.register('/sw.js')
+  .then((worker) => {
+    // The phone can keep the app open for days, so look for a new version when it comes back.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') worker.update().catch(() => {})
+    })
+  })
+  .catch(() => {})
 // Asks the browser not to clear saved meals when the phone runs low on space.
 navigator.storage?.persist?.()

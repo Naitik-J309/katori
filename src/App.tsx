@@ -357,6 +357,8 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
       note: text('note'),
       date: text('date') || date,
     }
+    // A cleared Date box falls back to a stored date, which `max` below never sees.
+    if (meal.date > today()) return setStatus('Not saved')
     store(() => save(meal))
   }
 
@@ -429,7 +431,16 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
         </label>
         <label>
           Date
-          <input name="date" type="date" defaultValue={date} />
+          <input
+            name="date"
+            type="date"
+            max={today()}
+            defaultValue={date}
+            // Set again here: the screen may have been open since before midnight.
+            onFocus={(event) => {
+              event.currentTarget.max = today()
+            }}
+          />
         </label>
         <p role="status">{status}</p>
         <button type="submit" className="primary bottom">

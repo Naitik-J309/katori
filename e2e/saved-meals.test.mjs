@@ -326,3 +326,87 @@ test('2: new carbs typed key by key take the source word only, never one of hers
   await field(page, 'Carbs (g)').pressSequentially('31')
   expect(await field(page, 'Food notes').inputValue()).toBe('1 × cup, Label torn off')
 })
+
+const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
+
+// Opens a Save screen for a new meal of 15 g.
+async function newMeal(page) {
+  await tap(page, 'Add a meal')
+  await page.keyboard.type('15')
+  await tap(page, 'Next')
+  await heading(page, 'Save this meal')
+}
+
+async function changeFirst(page) {
+  await tap(page, 'Past meals')
+  await past(page).first().click()
+  await heading(page, 'Change this meal')
+}
+
+const TOMORROW = '2026-03-12'
+
+test.each([TOMORROW, '2062-03-11'])('3: a new meal dated %s is not stored', async (date) => {
+  const { page } = await open()
+  await newMeal(page)
+  await field(page, 'Date').fill(date)
+  await tap(page, 'Save')
+  await heading(page, 'Save this meal')
+  expect(await raw(page, 'katori.meals')).toBeNull()
+})
+
+test('3: a past meal cannot be moved to a later day than today', async () => {
+  const { page } = await open([meal()])
+  await changeFirst(page)
+  await field(page, 'Date').fill(TOMORROW)
+  await tap(page, 'Save')
+  await heading(page, 'Change this meal')
+  expect(await stored(page)).toEqual([meal()])
+})
+
+test.each([TODAY, '2026-03-10', '2025-01-01'])('3: a meal dated %s saves', async (date) => {
+  const { page } = await open()
+  await newMeal(page)
+  await field(page, 'Date').fill(date)
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect((await stored(page))[0].date).toBe(date)
+})
+
+const LATER = meal({ date: '2062-03-11' })
+
+test('3: a meal stored with a later date saves once its date is changed', async () => {
+  const { page } = await open([LATER])
+  await changeFirst(page)
+  await field(page, 'Date').fill(TODAY)
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect(await stored(page)).toEqual([meal()])
+})
+
+test('3: a meal stored with a later date can be deleted', async () => {
+  const { page } = await open([LATER])
+  await changeFirst(page)
+  await tap(page, 'Delete')
+  await see(page, 'Deleted')
+  expect(await stored(page)).toEqual([])
+})
+
+test('3: a cleared Date box does not store a later date again', async () => {
+  const { page } = await open([LATER])
+  await changeFirst(page)
+  await field(page, 'Carbs (g)').fill('31')
+  await field(page, 'Date').fill('')
+  await tap(page, 'Save')
+  await status(page, 'Not saved')
+  expect(await stored(page)).toEqual([LATER])
+})
+
+test('3: a Save screen left open past midnight takes the new day', async () => {
+  const { page } = await open()
+  await newMeal(page)
+  await page.clock.setFixedTime(new Date('2026-03-11T12:00:00Z'))
+  await field(page, 'Date').fill(TOMORROW)
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect((await stored(page))[0].date).toBe(TOMORROW)
+})

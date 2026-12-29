@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FindDish } from './find/FindDish'
 import { sample } from './find/sample-foods'
+import { Low } from './low/Low'
 import {
   addMeal,
   changeMeal,
@@ -28,6 +29,7 @@ type Screen =
   | { at: 'home'; status?: string }
   | { at: 'add'; typed?: string }
   | { at: 'find' }
+  | { at: 'low' }
   | { at: 'save'; draft: Draft }
   | { at: 'past'; status?: string; deleted?: Deleted }
   | { at: 'change'; index: number; meal: Meal }
@@ -40,6 +42,7 @@ export function App() {
   const go = (next: Screen) => flushSync(() => setScreen(next))
   const home = () => go({ at: 'home' })
 
+  if (screen.at === 'low') return <Low back={home} />
   if (screen.at === 'add') return <Add typed={screen.typed} back={home} go={go} />
   if (screen.at === 'find') {
     // Made-up dishes: the repo is public, so it holds no real food data.
@@ -149,10 +152,15 @@ function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next
         </ul>
       )}
       <p role="status">{status}</p>
-      <button type="button" className="primary bottom" onClick={() => go({ at: 'add' })}>
-        <Icon className="icon" path="M12 5v14M5 12h14" />
-        Add a meal
-      </button>
+      <div className="bottom dock">
+        <button type="button" className="primary" onClick={() => go({ at: 'add' })}>
+          <Icon className="icon" path="M12 5v14M5 12h14" />
+          Add a meal
+        </button>
+        <button type="button" className="low-open" onClick={() => go({ at: 'low' })}>
+          Low?
+        </button>
+      </div>
     </main>
   )
 }
@@ -386,7 +394,7 @@ function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => voi
   )
 }
 
-function Header({ title, back }: { title: string; back: () => void }) {
+export function Header({ title, back }: { title: string; back: () => void }) {
   return (
     <header>
       <button type="button" className="plain back" aria-label="Back" onClick={back}>

@@ -1,0 +1,23 @@
+/* Home's bottom row. It stays on screen, so that "Low?" never needs a scroll. */
+.dock {
+  position: sticky;
+  bottom: var(--s4);
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  background: var(--bg);
+}
+.dock .primary {
+  flex: 1;
+}
+.dock .low-open {
+  min-width: var(--carb-box);
+  min-height: var(--btn);
+  padding: 0 var(--s4);
+  border-radius: var(--r-btn);
+  font-weight: 600;
+}
+.card.food {
+  min-height: var(--carb-box);
+  padding: var(--s3) var(--s4);
+}

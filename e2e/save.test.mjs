@@ -142,13 +142,13 @@ const workerReady = (page) =>
     ]),
   )
 
-test('with no meals yet, home shows the empty screen and its three buttons', async () => {
+test('with no meals yet, home shows the empty screen and its four buttons', async () => {
   const { page } = await open()
   await see(page, 'No meals yet')
   await see(page, 'Add a meal once. Next time, it is here.')
-  for (const name of ['Add a meal', 'Past meals', 'Settings'])
+  for (const name of ['Low?', 'Add a meal', 'Past meals', 'Settings'])
     expect(await button(page, name).count()).toBe(1)
-  expect(await page.getByRole('button').count()).toBe(3)
+  expect(await page.getByRole('button').count()).toBe(4)
 })
 
 test('home shows at most three usual meals, most saved first', async () => {

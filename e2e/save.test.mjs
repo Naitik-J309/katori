@@ -172,14 +172,18 @@ test('home shows at most three usual meals, most saved first', async () => {
     expect(await button(page, name).count()).toBe(1)
 })
 
-test('"Past meals" and "Settings" open "Coming next", with "Back" to home', async () => {
+test('"Past meals" opens its list and "Settings" "Coming next", both with "Back" to home', async () => {
   const { page } = await open()
-  for (const name of ['Past meals', 'Settings']) {
-    await tap(page, name)
-    await see(page, 'Coming next')
-    await tap(page, 'Back')
-    await button(page, 'Add a meal').waitFor()
-  }
+  await tap(page, 'Past meals')
+  await heading(page, 'Past meals')
+  await see(page, 'No meals yet')
+  await tap(page, 'Back')
+  await button(page, 'Add a meal').waitFor()
+
+  await tap(page, 'Settings')
+  await see(page, 'Coming next')
+  await tap(page, 'Back')
+  await button(page, 'Add a meal').waitFor()
 })
 
 test('the add screen has a focused number box, and "Next" waits for a number', async () => {
@@ -501,4 +505,244 @@ test('screens are dark with light text, the boxes too', async () => {
   await dark(field(page, 'Carbs (g)'))
   await tap(page, 'Back')
   await dark(field(page, 'Dish name'))
+})
+
+const past = (page) => page.getByRole('list', { name: 'Past meals' }).getByRole('button')
+const status = (page, text) =>
+  expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe(text)
+
+// From home to the change screen of the nth meal in the list.
+async function change(page, nth = 0) {
+  await tap(page, 'Past meals')
+  await past(page).nth(nth).click()
+  await heading(page, 'Change this meal')
+}
+
+// As an earlier version saved it: no calories entry.
+const old = { name: 'Old soup', carbs: 12, note: '', date: '2026-03-01' }
+
+test('"Past meals" lists every meal, newest first, with name, carbs and date', async () => {
+  const { page } = await open([
+    old,
+    meal({ name: 'Mystery stew', carbs: null }),
+    meal({ carbs: 0, date: '2026-03-09' }),
+    meal({ name: 'Toast' }),
+    meal({ name: 'Plain rice', carbs: 45, date: '2025-12-31' }),
+  ])
+  await tap(page, 'Past meals')
+  await heading(page, 'Past meals')
+  await past(page).first().waitFor()
+  const texts = await past(page).allInnerTexts()
+  const wanted = [
+    ['Mystery stew', 'carbs not known', TODAY],
+    ['Toast', 'about 30 g carbs', TODAY],
+    ['Unnamed meal', 'about 0 g carbs', '2026-03-09'],
+    ['Old soup', 'about 12 g carbs', '2026-03-01'],
+    ['Plain rice', 'about 45 g carbs', '2025-12-31'],
+  ]
+  expect(texts).toHaveLength(wanted.length)
+  for (const [i, parts] of wanted.entries()) for (const part of parts) expect(texts[i]).toContain(part)
+  expect(texts[0]).not.toMatch(/\b0 g/)
+})
+
+test('a fix changes only that entry, in place, and an emptied carbs box does not save', async () => {
+  const toast = meal({ name: 'Toast', date: '2026-03-02' })
+  const stew = meal({ name: 'Mystery stew', carbs: null, date: '2026-02-01' })
+  const lentil = { ...soup, calories: 200 }
+  const { page } = await open([toast, lentil, stew])
+  await change(page, 1)
+  expect(await values(page, ...DISH_BOXES)).toEqual(['42', 'Lentil soup', 'with lemon', '200', '2026-03-01'])
+
+  await field(page, 'Carbs (g)').fill('')
+  await tap(page, 'Save')
+  await heading(page, 'Change this meal')
+  expect(await stored(page)).toEqual([toast, lentil, stew])
+
+  const entered = ['35', 'Red soup', 'no lemon', '', '2026-03-05']
+  for (const [i, label] of DISH_BOXES.entries()) await field(page, label).fill(entered[i])
+  await tap(page, 'Save')
+  await heading(page, 'Past meals')
+  await status(page, 'Saved')
+  const fixed = meal({ name: 'Red soup', carbs: 35, note: 'no lemon', date: '2026-03-05' })
+  expect(await stored(page)).toEqual([toast, fixed, stew])
+
+  await past(page).first().click()
+  await field(page, 'Date').fill('')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect(await stored(page)).toEqual([toast, fixed, stew])
+
+  // Carbs that were never known may stay empty.
+  await past(page).nth(2).click()
+  expect(await field(page, 'Carbs (g)').inputValue()).toBe('')
+  await field(page, 'Name').fill('Stew')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect(await stored(page)).toEqual([toast, fixed, { ...stew, name: 'Stew' }])
+})
+
+test('after a carbs fix, home shows one card and the repeat uses the fixed entry', async () => {
+  const newer = { ...soup, calories: 200 }
+  const older = { ...newer, date: '2026-02-28' }
+  const { page } = await open([newer, older])
+  await change(page)
+  await field(page, 'Carbs (g)').fill('35')
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('200')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  expect(await stored(page)).toEqual([{ ...newer, carbs: 35, was: [42] }, older])
+
+  await tap(page, 'Back')
+  expect(await cards(page).count()).toBe(1)
+  expect(await cards(page).innerText()).toContain('about 35 g carbs')
+  await cards(page).click()
+  await see(page, '35 g carbs')
+  await tap(page, 'Save')
+  await saved(page)
+  const after = await stored(page)
+  expect(after).toHaveLength(3)
+  expect(after[0]).toMatchObject({ name: 'Lentil soup', carbs: 35, calories: 200, date: TODAY })
+  expect(after[2]).toEqual(older)
+  expect(await cards(page).count()).toBe(1)
+})
+
+test('"Delete" then "Undo" brings the identical record back to the same place', async () => {
+  const list = [meal({ name: 'Toast' }), old, meal({ name: 'Plain rice', date: '2026-02-01' })]
+  const { page } = await open(list)
+  await change(page, 1)
+  await tap(page, 'Delete')
+  await heading(page, 'Past meals')
+  await status(page, 'Deleted')
+  expect(await past(page).count()).toBe(2)
+  expect(await stored(page)).toStrictEqual([list[0], list[2]])
+
+  await tap(page, 'Undo')
+  await expect.poll(() => past(page).count()).toBe(3)
+  expect(await stored(page)).toStrictEqual(list)
+  expect(await button(page, 'Undo').count()).toBe(0)
+
+  await past(page).nth(1).click()
+  await tap(page, 'Delete')
+  await button(page, 'Undo').waitFor()
+  await tap(page, 'Back')
+  await tap(page, 'Past meals')
+  await heading(page, 'Past meals')
+  expect(await button(page, 'Undo').count()).toBe(0)
+})
+
+test('two identical meals are fixed and deleted separately', async () => {
+  const toast = meal({ name: 'Toast', date: '2026-02-01' })
+  const { page } = await open([soup, toast, soup])
+  await change(page, 1)
+  await field(page, 'Food notes').fill('with mint')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  const minted = { ...soup, note: 'with mint' }
+  expect(await stored(page)).toEqual([soup, toast, minted])
+
+  await past(page).nth(1).click()
+  await field(page, 'Food notes').fill('with lemon')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  await past(page).nth(1).click()
+  await tap(page, 'Delete')
+  await status(page, 'Deleted')
+  expect(await stored(page)).toEqual([soup, toast])
+  await tap(page, 'Undo')
+  await expect.poll(() => stored(page)).toEqual([soup, toast, soup])
+})
+
+test('a fix, delete or undo the phone cannot store says "Not saved" and changes nothing', async () => {
+  const { page } = await open([soup])
+  await change(page)
+  const entered = ['19', 'Toast', 'with jam', '77', '2026-03-02']
+  for (const [i, label] of DISH_BOXES.entries()) await field(page, label).fill(entered[i])
+  await fillStorage(page)
+  for (const name of ['Save', 'Delete']) {
+    await tap(page, name)
+    await status(page, 'Not saved')
+    expect(await values(page, ...DISH_BOXES)).toEqual(entered)
+    expect(await stored(page)).toEqual([soup])
+  }
+
+  // A reload lets storage work again, for the delete that the undo follows.
+  await page.reload()
+  await change(page)
+  await tap(page, 'Delete')
+  await status(page, 'Deleted')
+  await fillStorage(page)
+  await tap(page, 'Undo')
+  await status(page, 'Not saved')
+  expect(await button(page, 'Undo').count()).toBe(1)
+  expect(await stored(page)).toEqual([])
+})
+
+test('with the internet cut, a fix and a delete survive a reload', async () => {
+  const toast = meal({ name: 'Toast' })
+  const { server, context, page } = await open([toast, old])
+  await workerReady(page)
+  await server.stop()
+  await context.setOffline(true)
+  await page.reload()
+
+  await change(page)
+  await field(page, 'Name').fill('Jam toast')
+  await tap(page, 'Save')
+  await status(page, 'Saved')
+  await past(page).nth(1).click()
+  await tap(page, 'Delete')
+  await status(page, 'Deleted')
+  await page.reload()
+
+  await tap(page, 'Past meals')
+  expect(await past(page).count()).toBe(1)
+  expect(await past(page).innerText()).toContain('Jam toast')
+  expect(await stored(page)).toEqual([{ ...toast, name: 'Jam toast' }])
+})
+
+test('changing carbs drops the source tag from Food notes, unless she wrote the note', async () => {
+  const tagged = ['Label', 'Estimate'].map((tag, i) =>
+    meal({ name: `Sample ${tag}`, note: `1 × cup, ${tag}`, date: `2026-03-0${2 - i}` }),
+  )
+  const { page } = await open(tagged)
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  await field(page, 'Carbs (g)').fill('20')
+  expect(await field(page, 'Food notes').inputValue()).toBe('1 × small bowl')
+  await tap(page, 'Save')
+  await saved(page)
+  expect((await stored(page))[0]).toMatchObject({ carbs: 20, note: '1 × small bowl' })
+
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  await field(page, 'Food notes').fill('my bowl, Measured')
+  await field(page, 'Carbs (g)').fill('22')
+  expect(await field(page, 'Food notes').inputValue()).toBe('my bowl, Measured')
+  await tap(page, 'Back')
+  await tap(page, 'Back')
+  await tap(page, 'Back')
+
+  // The dish saved above is newest, so the two seeded meals follow it.
+  await change(page, 1)
+  await field(page, 'Carbs (g)').fill('31')
+  expect(await field(page, 'Food notes').inputValue()).toBe('1 × cup')
+  await tap(page, 'Back')
+  await past(page).nth(2).click()
+  await field(page, 'Food notes').fill('2 × cup, Estimate')
+  await field(page, 'Carbs (g)').fill('31')
+  expect(await field(page, 'Food notes').inputValue()).toBe('2 × cup, Estimate')
+})
+
+test('the past meals and change screens are dark with light text', async () => {
+  const { page } = await open([soup])
+  const dark = async (locator) => {
+    const { text, back } = await shades(locator)
+    expect(back).toBeLessThan(0.3)
+    expect(text).toBeGreaterThan(0.6)
+  }
+  await tap(page, 'Past meals')
+  await dark(past(page))
+  await past(page).click()
+  for (const label of DISH_BOXES) await dark(field(page, label))
+  await dark(button(page, 'Delete'))
 })

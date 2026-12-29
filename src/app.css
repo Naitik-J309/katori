@@ -107,6 +107,18 @@ nav {
   border-radius: var(--r-card);
   text-align: left;
 }
+.card.row {
+  padding: var(--s3) var(--s4);
+}
+.undo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+}
+.undo button {
+  padding: 0 var(--s5);
+}
 .photo {
   display: flex;
   justify-content: center;

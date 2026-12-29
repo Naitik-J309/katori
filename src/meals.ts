@@ -5,6 +5,7 @@ export type Meal = {
   calories: number | null
   note: string
   date: string // YYYY-MM-DD
+  was?: (number | null)[] // carbs it had before a fix, so it stays the same usual meal
 }
 
 const KEY = 'katori.meals'
@@ -30,6 +31,35 @@ export function addMeal(meal: Meal): Meal[] {
   return meals
 }
 
+// Stores the list after `edit`. Throws when it was not stored.
+function rewrite(edit: (meals: Meal[]) => void): Meal[] {
+  const meals = read()
+  edit(meals)
+  localStorage.setItem(KEY, JSON.stringify(meals))
+  return meals
+}
+
+// Puts `next` in the place of the meal at `index`, or takes it out when there is no `next`.
+// `old` is the meal she was shown; another one in its place is not touched.
+export function changeMeal(index: number, old: Meal, next?: Meal): Meal[] {
+  return rewrite((meals) => {
+    if (JSON.stringify(meals[index]) !== JSON.stringify(old)) throw new Error('meal has moved')
+    if (next) meals.splice(index, 1, fixed(old, next))
+    else meals.splice(index, 1)
+  })
+}
+
+export function restoreMeal(index: number, meal: Meal): Meal[] {
+  return rewrite((meals) => meals.splice(index, 0, meal))
+}
+
+// Same name (or note) with new carbs is the same meal put right; anything else is another meal.
+function fixed(old: Meal, next: Meal): Meal {
+  if (!label(old)[1] || JSON.stringify(label(old)) !== JSON.stringify(label(next))) return next
+  const was = [...(old.was ?? []), ...(old.carbs === next.carbs ? [] : [old.carbs])]
+  return was.length ? { ...next, was } : next
+}
+
 export function today(): string {
   return new Date().toLocaleDateString('en-CA')
 }
@@ -39,10 +69,11 @@ export function shownNumber(value: number | null | undefined): string {
 }
 
 // Same name and carbs is one meal. With no name, the note stands in for it.
-function sameAs({ name, note, carbs }: Meal): string {
+function label({ name, note }: Meal): [string, string] {
   const plain = (text: string) => text.trim().toLowerCase()
-  return JSON.stringify([plain(name) ? 'name' : 'note', plain(name) || plain(note), carbs])
+  return [plain(name) ? 'name' : 'note', plain(name) || plain(note)]
 }
+const sameAs = (meal: Meal) => JSON.stringify([...label(meal), meal.carbs])
 
 // The three meals saved most in the 14 days up to `day`, newest first in a tie.
 // Each is given as its newest record.
@@ -50,11 +81,25 @@ export function usualMeals(meals: Meal[], day: string): Meal[] {
   const from = new Date(`${day}T00:00:00Z`)
   from.setUTCDate(from.getUTCDate() - 13)
   const first = from.toISOString().slice(0, 10)
+  // A fixed meal and what it was before are one meal.
+  const joined = new Map<string, string>()
+  const group = (key: string): string => {
+    const next = joined.get(key)
+    return next ? group(next) : key
+  }
+  for (const meal of meals) {
+    for (const carbs of meal.was ?? []) {
+      const before = group(sameAs({ ...meal, carbs }))
+      const now = group(sameAs(meal))
+      if (before !== now) joined.set(before, now)
+    }
+  }
   const found = new Map<string, { meal: Meal; count: number }>()
   for (const meal of meals) {
     if (meal.date < first) continue
-    const seen = found.get(sameAs(meal))
-    if (!seen) found.set(sameAs(meal), { meal, count: 1 })
+    const key = group(sameAs(meal))
+    const seen = found.get(key)
+    if (!seen) found.set(key, { meal, count: 1 })
     else {
       seen.count += 1
       if (meal.date > seen.meal.date) seen.meal = meal

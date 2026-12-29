@@ -40,6 +40,21 @@ describe('usualMeals', () => {
     expect(usualMeals([meal('Tea', null), meal('Tea', 0)], today)).toHaveLength(2)
   })
 
+  test('`was` makes the earlier carbs the same meal, shown as the newest record', () => {
+    const fixed = { ...meal('Soup', 35), was: [42] }
+    expect(usualMeals([fixed, meal('Soup', 42, '2026-03-10')], today)).toEqual([fixed])
+    const newest = meal('Soup', 42)
+    const older = { ...meal('Soup', 35, '2026-03-10'), was: [42] }
+    expect(usualMeals([newest, older], today)).toEqual([newest])
+  })
+
+  test('`was` joins only the same name, or the same note when unnamed', () => {
+    const fixed = { ...meal('', 35, today, 'toast'), was: [42] }
+    const list = [fixed, meal('', 42, today, 'Toast'), meal('', 42, today, 'rice')]
+    expect(usualMeals(list, today)).toHaveLength(2)
+    expect(usualMeals([fixed, meal('toast', 42)], today)).toHaveLength(2)
+  })
+
   test('no meals gives none', () => {
     expect(usualMeals([], today)).toEqual([])
   })

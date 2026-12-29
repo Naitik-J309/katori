@@ -2,11 +2,25 @@ import { type FormEvent, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FindDish } from './find/FindDish'
 import { sample } from './find/sample-foods'
-import { addMeal, type Meal, savedMeals, shownNumber, today, usualMeals } from './meals'
+import {
+  addMeal,
+  changeMeal,
+  type Meal,
+  restoreMeal,
+  savedMeals,
+  shownNumber,
+  today,
+  usualMeals,
+} from './meals'
 
 // A meal about to be saved. `last` is the date of the meal being repeated; `dish` marks one
-// from Find a dish, whose carbs she may still change.
-type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & { last?: string; dish?: boolean }
+// from Find a dish, whose carbs she may still change. `date` is set only for a past meal.
+type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & {
+  last?: string
+  dish?: boolean
+  date?: string
+}
+type Deleted = { meal: Meal; index: number }
 
 // ponytail: screens are plain state, so the browser's back button leaves the app; use the
 // History API if that gets in the way.
@@ -15,6 +29,8 @@ type Screen =
   | { at: 'add'; typed?: string }
   | { at: 'find' }
   | { at: 'save'; draft: Draft }
+  | { at: 'past'; status?: string; deleted?: Deleted }
+  | { at: 'change'; index: number; meal: Meal }
   | { at: 'soon'; title: string }
 
 export function App() {
@@ -52,6 +68,37 @@ export function App() {
       />
     )
   }
+  if (screen.at === 'past') {
+    const { deleted } = screen
+    const undo = () => {
+      if (!deleted) return
+      try {
+        setMeals(restoreMeal(deleted.index, deleted.meal))
+        go({ at: 'past' })
+      } catch {
+        go({ at: 'past', status: 'Not saved', deleted })
+      }
+    }
+    return <Past meals={meals} status={screen.status} undo={deleted && undo} back={home} go={go} />
+  }
+  if (screen.at === 'change') {
+    const { index, meal } = screen
+    const past = () => go({ at: 'past' })
+    return (
+      <Save
+        draft={meal}
+        back={past}
+        save={(next) => {
+          setMeals(changeMeal(index, meal, next))
+          go({ at: 'past', status: 'Saved' })
+        }}
+        remove={() => {
+          setMeals(changeMeal(index, meal))
+          go({ at: 'past', status: 'Deleted', deleted: { meal, index } })
+        }}
+      />
+    )
+  }
   if (screen.at === 'soon') {
     return (
       <main>
@@ -68,19 +115,16 @@ function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next
   return (
     <main>
       <nav>
-        {['Past meals', 'Settings'].map((title) => (
-          <button key={title} type="button" className="plain" onClick={() => go({ at: 'soon', title })}>
-            {title}
-          </button>
-        ))}
+        <button type="button" className="plain" onClick={() => go({ at: 'past' })}>
+          Past meals
+        </button>
+        <button type="button" className="plain" onClick={() => go({ at: 'soon', title: 'Settings' })}>
+          Settings
+        </button>
       </nav>
       <h1>Usual meals</h1>
       {meals.length === 0 ? (
-        <div className="empty">
-          <Bowl className="icon big" />
-          <h2>No meals yet</h2>
-          <p>Add a meal once. Next time, it is here.</p>
-        </div>
+        <Empty />
       ) : usual.length === 0 ? (
         <p className="muted">Nothing saved in the last 14 days.</p>
       ) : (
@@ -95,17 +139,7 @@ function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next
                 <span className="photo">
                   <Bowl className="icon" />
                 </span>
-                <span className="what">
-                  <span>{meal.name || 'Unnamed meal'}</span>
-                  {meal.carbs == null ? (
-                    <span className="about muted">carbs {shownNumber(meal.carbs)}</span>
-                  ) : (
-                    <span className="about">
-                      <span className="muted">about</span>{' '}
-                      <span className="figure">{shownNumber(meal.carbs)}</span> g carbs
-                    </span>
-                  )}
-                </span>
+                <What meal={meal} />
                 <span className="muted" aria-hidden="true">
                   ›
                 </span>
@@ -122,6 +156,75 @@ function Home({ meals, status, go }: { meals: Meal[]; status?: string; go: (next
     </main>
   )
 }
+
+function Past(props: {
+  meals: Meal[]
+  status?: string
+  undo?: () => void
+  back: () => void
+  go: (next: Screen) => void
+}) {
+  // By date; meals of one date stay newest saved first. `index` is the place in storage, which
+  // tells two identical meals apart.
+  const newest = props.meals
+    .map((meal, index) => ({ meal, index }))
+    .sort((a, b) => b.meal.date.localeCompare(a.meal.date))
+  return (
+    <main>
+      <Header title="Past meals" back={props.back} />
+      {newest.length === 0 ? (
+        <Empty />
+      ) : (
+        <ul aria-label="Past meals">
+          {newest.map(({ meal, index }) => (
+            <li key={index}>
+              <button
+                type="button"
+                className="card row"
+                onClick={() => props.go({ at: 'change', index, meal })}
+              >
+                <What meal={meal} />
+                <span className="muted">{meal.date}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="bottom undo">
+        <p role="status">{props.status}</p>
+        {props.undo && (
+          <button type="button" onClick={props.undo}>
+            Undo
+          </button>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function What({ meal }: { meal: Meal }) {
+  return (
+    <span className="what">
+      <span>{meal.name || 'Unnamed meal'}</span>
+      {meal.carbs == null ? (
+        <span className="about muted">carbs {shownNumber(meal.carbs)}</span>
+      ) : (
+        <span className="about">
+          <span className="muted">about</span> <span className="figure">{shownNumber(meal.carbs)}</span> g
+          carbs
+        </span>
+      )}
+    </span>
+  )
+}
+
+const Empty = () => (
+  <div className="empty">
+    <Bowl className="icon big" />
+    <h2>No meals yet</h2>
+    <p>Add a meal once. Next time, it is here.</p>
+  </div>
+)
 
 function Add(props: { typed?: string; back: () => void; go: (next: Screen) => void }) {
   const [carbs, setCarbs] = useState(props.typed ?? '')
@@ -164,8 +267,18 @@ function Add(props: { typed?: string; back: () => void; go: (next: Screen) => vo
   )
 }
 
-// `save` throws when the meal was not stored; the screen then stays as typed.
-function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (meal: Meal) => void }) {
+// The source tag Find a dish ends a note with. It no longer holds once she changes the carbs.
+const SOURCE_TAG = /, (Measured|Label|Estimate)$/
+
+// Saves a new meal, or with `remove` changes a past one. Both throw when nothing was stored; the
+// screen then stays as typed.
+function Save(props: { draft: Draft; back: () => void; save: (meal: Meal) => void; remove?: () => void }) {
+  const { draft, back, save, remove } = props
+  const carbsBox = draft.dish || remove
+  // A repeat is a new meal, so only a past meal being changed keeps its date.
+  const date = (remove && draft.date) || today()
+  const [note, setNote] = useState(draft.note)
+  const [ownNote, setOwnNote] = useState(false)
   const [status, setStatus] = useState('')
   const [calories, setCalories] = useState(String(draft.calories ?? ''))
   const [ownCalories, setOwnCalories] = useState(false)
@@ -175,15 +288,20 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
     const typed = new FormData(event.currentTarget)
     const text = (field: string) => String(typed.get(field) ?? '').trim()
     // Number('') is 0, so an empty calories box stays unknown.
+    const carbs = text('carbs')
     const meal = {
       name: text('name'),
-      carbs: draft.dish ? Number(text('carbs')) : draft.carbs,
+      carbs: carbsBox ? (carbs ? Number(carbs) : null) : draft.carbs,
       calories: calories ? Number(calories) : null,
       note: text('note'),
-      date: text('date') || today(),
+      date: text('date') || date,
     }
+    store(() => save(meal))
+  }
+
+  function store(write: () => void) {
     try {
-      save(meal)
+      write()
     } catch {
       setStatus('Not saved')
     }
@@ -191,15 +309,15 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
 
   return (
     <main>
-      <Header title="Save this meal" back={back} />
-      {!draft.dish && (
+      <Header title={remove ? 'Change this meal' : 'Save this meal'} back={back} />
+      {!carbsBox && (
         <p className="figure">
           {draft.carbs == null ? `Carbs ${shownNumber(draft.carbs)}` : `${shownNumber(draft.carbs)} g carbs`}
         </p>
       )}
       {draft.last && <p className="muted">{`Last saved ${draft.last}`}</p>}
       <form className="fields" onSubmit={submit} onInput={() => setStatus('')}>
-        {draft.dish && (
+        {carbsBox && (
           <label>
             Carbs (g)
             <input
@@ -208,10 +326,15 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
               min="0"
               step="any"
               inputMode="decimal"
-              required
+              // Only a past meal whose carbs were never known may be saved without them.
+              required={draft.carbs != null}
+              placeholder={shownNumber(null)}
               defaultValue={draft.carbs ?? ''}
-              // The dish's calories no longer fit carbs she has changed.
-              onChange={() => !ownCalories && setCalories('')}
+              onChange={() => {
+                if (!ownNote) setNote(draft.note.replace(SOURCE_TAG, ''))
+                // A new dish's calories no longer fit carbs she has changed.
+                if (draft.dish && !ownCalories) setCalories('')
+              }}
             />
           </label>
         )}
@@ -221,7 +344,15 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
         </label>
         <label>
           Food notes
-          <input name="note" autoComplete="off" defaultValue={draft.note} />
+          <input
+            name="note"
+            autoComplete="off"
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value)
+              setOwnNote(true)
+            }}
+          />
         </label>
         <label>
           Calories (kcal)
@@ -239,12 +370,17 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
         </label>
         <label>
           Date
-          <input name="date" type="date" defaultValue={today()} />
+          <input name="date" type="date" defaultValue={date} />
         </label>
         <p role="status">{status}</p>
         <button type="submit" className="primary bottom">
           Save
         </button>
+        {remove && (
+          <button type="button" onClick={() => store(remove)}>
+            Delete
+          </button>
+        )}
       </form>
     </main>
   )

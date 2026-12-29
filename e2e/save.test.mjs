@@ -109,6 +109,30 @@ async function add(page, digits) {
   await tap(page, 'Next')
 }
 
+// Searches Find a dish for a made-up dish and opens it.
+async function choose(page, name) {
+  await field(page, 'Dish name').fill(name)
+  await page.getByRole('button', { name: new RegExp(name) }).click()
+}
+
+// From home to a dish's amount view.
+async function find(page, name) {
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await choose(page, name)
+}
+
+const values = (page, ...labels) => Promise.all(labels.map((label) => field(page, label).inputValue()))
+const DISH_BOXES = ['Carbs (g)', 'Name', 'Food notes', 'Calories (kcal)', 'Date']
+
+// Every later write to storage fails, as when the phone is full.
+const fillStorage = (page) =>
+  page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('storage is full', 'QuotaExceededError')
+    }
+  })
+
 // Resolves once the service worker is active.
 const workerReady = (page) =>
   page.evaluate(() =>
@@ -166,8 +190,8 @@ test('the add screen has a focused number box, and "Next" waits for a number', a
   expect(await box.evaluate((el) => el === document.activeElement)).toBe(true)
   expect(await button(page, 'Next').isDisabled()).toBe(true)
 
-  await see(page, /find a dish/i)
-  expect(await page.getByRole('button', { name: /dish/i, disabled: false }).count()).toBe(0)
+  expect(await button(page, 'Find a dish').isEnabled()).toBe(true)
+  expect(await page.locator('body').innerText()).not.toMatch(/coming next/i)
   expect(await page.getByRole('link').count()).toBe(0)
   expect(await page.locator('body').innerText()).not.toMatch(/low\? list|sugar reading/i)
 
@@ -242,11 +266,7 @@ test('a failed save says "Not saved" and keeps what she typed', async () => {
   await add(page, '15')
   await field(page, 'Name').fill('Toast')
   await field(page, 'Food notes').fill('with jam')
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException('storage is full', 'QuotaExceededError')
-    }
-  })
+  await fillStorage(page)
   await tap(page, 'Save')
 
   await see(page, 'Not saved')
@@ -255,6 +275,143 @@ test('a failed save says "Not saved" and keeps what she typed', async () => {
   expect(await field(page, 'Food notes').inputValue()).toBe('with jam')
   expect(await field(page, 'Date').inputValue()).toBe(TODAY)
   expect(await stored(page)).toEqual([soup])
+})
+
+test('a found dish opens the Save screen filled in, and its repeat keeps the calories', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await heading(page, 'Find a dish')
+  await tap(page, 'Back')
+  await heading(page, 'Add a meal')
+
+  await tap(page, 'Find a dish')
+  await choose(page, 'Sample dal')
+  await tap(page, 'More')
+  await tap(page, 'Next')
+  await heading(page, 'Save this meal')
+  expect(await values(page, ...DISH_BOXES)).toEqual([
+    '23',
+    'Sample dal',
+    '1.5 × small bowl, Measured',
+    '180',
+    TODAY,
+  ])
+  expect(await stored(page)).toEqual([])
+
+  await tap(page, 'Back')
+  await heading(page, 'Find a dish')
+  await choose(page, 'Sample dal')
+  await tap(page, 'big bowl')
+  await tap(page, 'Next')
+  await field(page, 'Name').fill('Dal at home')
+  await tap(page, 'Save')
+  await saved(page)
+  const dal = meal({ name: 'Dal at home', carbs: 25, calories: 200, note: '1 × big bowl, Measured' })
+  expect(await stored(page)).toEqual([dal])
+  expect(await cards(page).innerText()).not.toMatch(/200|kcal|calories/i)
+
+  await cards(page).click()
+  await see(page, '25 g carbs')
+  expect(await field(page, 'Carbs (g)').count()).toBe(0)
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('200')
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toEqual([dal, dal])
+})
+
+test("changing a dish's carbs empties the filled-in calories, never ones she typed", async () => {
+  const { page } = await open()
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('120')
+
+  await field(page, 'Carbs (g)').fill('')
+  await tap(page, 'Save')
+  await heading(page, 'Save this meal')
+  expect(await stored(page)).toEqual([])
+
+  await field(page, 'Carbs (g)').fill('20')
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('')
+  await tap(page, 'Save')
+  await saved(page)
+  expect((await stored(page))[0]).toMatchObject({ carbs: 20, calories: null })
+
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  await field(page, 'Calories (kcal)').fill('150')
+  await field(page, 'Carbs (g)').fill('18')
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('150')
+  await tap(page, 'Save')
+  await saved(page)
+  expect((await stored(page))[0]).toMatchObject({ carbs: 18, calories: 150 })
+})
+
+test('a typed 0 in the calories box saves as 0 and repeats as 0', async () => {
+  const { page } = await open()
+  await add(page, '30')
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('')
+  await field(page, 'Calories (kcal)').fill('0')
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toEqual([meal({ calories: 0 })])
+
+  await cards(page).click()
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('0')
+})
+
+test('a dish with no known carbs says "not known" and takes her own number', async () => {
+  const { page } = await open()
+  await find(page, 'Sample halwa')
+  await see(page, 'not known')
+  expect(await page.locator('body').innerText()).not.toMatch(/\b0 g/)
+  expect(await button(page, 'Next').count()).toBe(0)
+
+  await tap(page, 'Type the carbs yourself')
+  await field(page, 'Carbs in grams').fill('12')
+  await tap(page, 'Next')
+  expect(await values(page, ...DISH_BOXES)).toEqual(['12', 'Sample halwa', 'Carbs typed in', '', TODAY])
+})
+
+test('a failed dish save says "Not saved" and keeps everything she entered', async () => {
+  const { page } = await open()
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  const entered = ['19', 'Toast', 'with jam', '77', '2026-03-02']
+  for (const [i, label] of DISH_BOXES.entries()) await field(page, label).fill(entered[i])
+  await fillStorage(page)
+  await tap(page, 'Save')
+
+  await see(page, 'Not saved')
+  expect(await values(page, ...DISH_BOXES)).toEqual(entered)
+  expect(await stored(page)).toEqual([])
+})
+
+test('a meal saved with no calories entry loads and repeats as not known', async () => {
+  const old = { name: 'Old soup', carbs: 12, note: '', date: TODAY }
+  const { page } = await open([old])
+  await cards(page).click()
+  expect(await field(page, 'Calories (kcal)').inputValue()).toBe('')
+  await tap(page, 'Save')
+  await saved(page)
+  expect(await stored(page)).toStrictEqual([{ ...old, calories: null }, old])
+})
+
+test('with the internet cut, a dish can be found and saved, and survives a reload', async () => {
+  const { server, context, page } = await open()
+  await workerReady(page)
+  await server.stop()
+  await context.setOffline(true)
+  await page.reload()
+
+  await find(page, 'Sample dal')
+  await tap(page, 'Next')
+  await tap(page, 'Save')
+  await saved(page)
+  await page.reload()
+
+  expect(await cards(page).innerText()).toContain('Sample dal')
+  expect((await stored(page))[0]).toMatchObject({ carbs: 15, calories: 120 })
 })
 
 test('with the internet cut, a saved meal is still there after a reload', async () => {
@@ -336,5 +493,12 @@ test('screens are dark with light text, the boxes too', async () => {
   await dark(field(page, 'Carbs (g)'))
   await tap(page, 'Back')
   await cards(page).click()
-  for (const label of ['Name', 'Food notes', 'Date']) await dark(field(page, label))
+  for (const label of ['Name', 'Food notes', 'Calories (kcal)', 'Date']) await dark(field(page, label))
+  await tap(page, 'Back')
+  await find(page, 'Sample dal')
+  await dark(button(page, 'big bowl'))
+  await tap(page, 'Next')
+  await dark(field(page, 'Carbs (g)'))
+  await tap(page, 'Back')
+  await dark(field(page, 'Dish name'))
 })

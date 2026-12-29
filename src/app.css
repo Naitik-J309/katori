@@ -188,14 +188,6 @@ nav {
   color: var(--muted);
   cursor: default;
 }
-.slot {
-  padding: var(--s6);
-  border: var(--border) dashed var(--line);
-  border-radius: var(--r-card);
-  color: var(--muted);
-  font-size: var(--t-small);
-  text-align: center;
-}
 .fields {
   display: flex;
   flex: 1;

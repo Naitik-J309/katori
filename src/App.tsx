@@ -1,15 +1,19 @@
 import { type FormEvent, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { FindDish } from './find/FindDish'
+import { sample } from './find/sample-foods'
 import { addMeal, type Meal, savedMeals, shownNumber, today, usualMeals } from './meals'
 
-// A meal about to be saved. `last` is the date of the meal being repeated.
-type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & { last?: string }
+// A meal about to be saved. `last` is the date of the meal being repeated; `dish` marks one
+// from Find a dish, whose carbs she may still change.
+type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & { last?: string; dish?: boolean }
 
 // ponytail: screens are plain state, so the browser's back button leaves the app; use the
 // History API if that gets in the way.
 type Screen =
   | { at: 'home'; status?: string }
   | { at: 'add'; typed?: string }
+  | { at: 'find' }
   | { at: 'save'; draft: Draft }
   | { at: 'soon'; title: string }
 
@@ -21,12 +25,26 @@ export function App() {
   const home = () => go({ at: 'home' })
 
   if (screen.at === 'add') return <Add typed={screen.typed} back={home} go={go} />
+  if (screen.at === 'find') {
+    // Made-up dishes: the repo is public, so it holds no real food data.
+    return (
+      <FindDish
+        list={sample}
+        back={() => go({ at: 'add' })}
+        onPick={(found) => go({ at: 'save', draft: { ...found, dish: true } })}
+      />
+    )
+  }
   if (screen.at === 'save') {
     const { draft } = screen
     return (
       <Save
         draft={draft}
-        back={draft.last ? home : () => go({ at: 'add', typed: String(draft.carbs) })}
+        back={
+          draft.last
+            ? home
+            : () => go(draft.dish ? { at: 'find' } : { at: 'add', typed: String(draft.carbs) })
+        }
         save={(meal) => {
           setMeals(addMeal(meal))
           go({ at: 'home', status: 'Saved' })
@@ -139,8 +157,9 @@ function Add(props: { typed?: string; back: () => void; go: (next: Screen) => vo
         </button>
       </form>
       <h2>If you don't</h2>
-      {/* Find a dish (src/find/) goes here. */}
-      <p className="slot">Find a dish is coming next</p>
+      <button type="button" onClick={() => props.go({ at: 'find' })}>
+        Find a dish
+      </button>
     </main>
   )
 }
@@ -148,14 +167,23 @@ function Add(props: { typed?: string; back: () => void; go: (next: Screen) => vo
 // `save` throws when the meal was not stored; the screen then stays as typed.
 function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (meal: Meal) => void }) {
   const [status, setStatus] = useState('')
+  const [calories, setCalories] = useState(String(draft.calories ?? ''))
+  const [ownCalories, setOwnCalories] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const typed = new FormData(event.currentTarget)
     const text = (field: string) => String(typed.get(field) ?? '').trim()
-    const { carbs, calories } = draft
+    // Number('') is 0, so an empty calories box stays unknown.
+    const meal = {
+      name: text('name'),
+      carbs: draft.dish ? Number(text('carbs')) : draft.carbs,
+      calories: calories ? Number(calories) : null,
+      note: text('note'),
+      date: text('date') || today(),
+    }
     try {
-      save({ name: text('name'), carbs, calories, note: text('note'), date: text('date') || today() })
+      save(meal)
     } catch {
       setStatus('Not saved')
     }
@@ -164,11 +192,29 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
   return (
     <main>
       <Header title="Save this meal" back={back} />
-      <p className="figure">
-        {draft.carbs == null ? `Carbs ${shownNumber(draft.carbs)}` : `${shownNumber(draft.carbs)} g carbs`}
-      </p>
+      {!draft.dish && (
+        <p className="figure">
+          {draft.carbs == null ? `Carbs ${shownNumber(draft.carbs)}` : `${shownNumber(draft.carbs)} g carbs`}
+        </p>
+      )}
       {draft.last && <p className="muted">{`Last saved ${draft.last}`}</p>}
       <form className="fields" onSubmit={submit} onInput={() => setStatus('')}>
+        {draft.dish && (
+          <label>
+            Carbs (g)
+            <input
+              name="carbs"
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              required
+              defaultValue={draft.carbs ?? ''}
+              // The dish's calories no longer fit carbs she has changed.
+              onChange={() => !ownCalories && setCalories('')}
+            />
+          </label>
+        )}
         <label>
           Name
           <input name="name" autoComplete="off" defaultValue={draft.name} />
@@ -176,6 +222,20 @@ function Save({ draft, back, save }: { draft: Draft; back: () => void; save: (me
         <label>
           Food notes
           <input name="note" autoComplete="off" defaultValue={draft.note} />
+        </label>
+        <label>
+          Calories (kcal)
+          <input
+            type="number"
+            min="0"
+            step="any"
+            inputMode="decimal"
+            value={calories}
+            onChange={(event) => {
+              setCalories(event.target.value)
+              setOwnCalories(true)
+            }}
+          />
         </label>
         <label>
           Date

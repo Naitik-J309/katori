@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -37,19 +38,39 @@ self.addEventListener('fetch', (event) => {
 })
 `
 
-// Writes sw.js with the list of built files.
-// ponytail: only bundled files are cached; add public/ files to the list when there are any.
+async function sha(data: BufferSource) {
+  const hash = await crypto.subtle.digest('SHA-256', data)
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Writes sw.js with the list of built files and of the files copied from public/.
+// ponytail: public/ is read one level deep; walk it if it ever gets folders.
 function offline(): Plugin {
+  let publicDir = ''
   return {
     name: 'offline',
     apply: 'build',
     enforce: 'post', // so that index.html is already in the bundle
+    configResolved(config) {
+      publicDir = config.publicDir
+    },
     async generateBundle(_, bundle) {
       const built = Object.values(bundle)
-      const content = JSON.stringify(built.map((o) => (o.type === 'chunk' ? o.code : o.source)))
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
-      const version = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
-      const files = ['/', ...built.map((o) => `/${o.fileName}`).filter((f) => f !== '/index.html')]
+      // Hidden files such as .DS_Store are not part of the app.
+      const names = (await this.fs.readdir(publicDir)).filter((name) => !name.startsWith('.')).sort()
+      const copied = await Promise.all(
+        names.map(async (name) => [
+          name,
+          await sha(new Uint8Array(await this.fs.readFile(`${publicDir}/${name}`))),
+        ]),
+      )
+      const content = JSON.stringify([built.map((o) => (o.type === 'chunk' ? o.code : o.source)), copied])
+      const version = await sha(new TextEncoder().encode(content))
+      const files = [
+        '/',
+        ...built.map((o) => `/${o.fileName}`).filter((f) => f !== '/index.html'),
+        ...names.map((name) => `/${name}`),
+      ]
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
@@ -61,4 +82,6 @@ function offline(): Plugin {
 
 export default defineConfig({
   plugins: [react(), offline()],
+  // Closing Chrome can take over 10 s while the other browser test files are running.
+  test: { hookTimeout: 30_000 },
 })

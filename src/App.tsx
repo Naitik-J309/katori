@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FindDish } from './find/FindDish'
 import { sample } from './find/sample-foods'
+import { inBrowserTab } from './install'
 import {
   addMeal,
   changeMeal,
@@ -39,6 +40,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'home' })
   // Offered on home only, so loading it can never lose a meal she is adding or changing.
   const update = useUpdate()
+  // Kept here, so that once closed it stays closed until the page is loaded again.
+  const [addLine, setAddLine] = useState(inBrowserTab)
   // Drawn at once, inside the tap, so that the iPhone lets the number box open the keyboard.
   const go = (next: Screen) => flushSync(() => setScreen(next))
   const home = () => go({ at: 'home' })
@@ -110,11 +113,18 @@ export function App() {
       </main>
     )
   }
-  return <Home meals={meals} status={screen.status} update={update} go={go} />
+  const closeAddLine = addLine ? () => setAddLine(false) : undefined
+  return <Home meals={meals} status={screen.status} update={update} closeAddLine={closeAddLine} go={go} />
 }
 
-function Home(props: { meals: Meal[]; status?: string; update?: () => void; go: (next: Screen) => void }) {
-  const { meals, status, update, go } = props
+function Home(props: {
+  meals: Meal[]
+  status?: string
+  update?: () => void
+  closeAddLine?: () => void
+  go: (next: Screen) => void
+}) {
+  const { meals, status, update, closeAddLine, go } = props
   const usual = usualMeals(meals, today())
   return (
     <main>
@@ -126,6 +136,16 @@ function Home(props: { meals: Meal[]; status?: string; update?: () => void; go: 
           Settings
         </button>
       </nav>
+      {closeAddLine && (
+        <div className="notice">
+          <p className="muted">
+            Add Katori to your Home Screen before saving meals: Safari and the app keep them separately.
+          </p>
+          <button type="button" className="plain" aria-label="Close" onClick={closeAddLine}>
+            ✕
+          </button>
+        </div>
+      )}
       <h1>Usual meals</h1>
       {meals.length === 0 ? (
         <Empty />

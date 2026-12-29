@@ -148,6 +148,8 @@ test('with no meals yet, home shows the empty screen and its three buttons', asy
   await see(page, 'Add a meal once. Next time, it is here.')
   for (const name of ['Add a meal', 'Past meals', 'Settings'])
     expect(await button(page, name).count()).toBe(1)
+  // The Home Screen line, shown in a browser tab, has a button of its own.
+  await button(page, 'Close').click()
   expect(await page.getByRole('button').count()).toBe(3)
 })
 

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Katori</title>
+  <!-- A katori (small bowl): rim, body and foot. Colours are --bg and --accent. -->
+  <rect width="512" height="512" fill="#0a0b0d"/>
+  <g fill="#a9cdf5">
+    <rect x="96" y="176" width="320" height="28" rx="14"/>
+    <path d="M112 224h288c0 76-58 132-144 132S112 300 112 224z"/>
+    <rect x="200" y="352" width="112" height="28" rx="12"/>
+  </g>
+</svg>

@@ -17,6 +17,10 @@ body {
 .find h1 {
   font-size: var(--t-title);
 }
+.find h2 {
+  font-size: var(--t-body);
+  margin-top: var(--s6);
+}
 .find button,
 .find input {
   font: inherit;
@@ -63,6 +67,10 @@ body {
 }
 .find-muted {
   color: var(--muted);
+}
+/* A credit line may hold a long web address. */
+.find-credit {
+  overflow-wrap: anywhere;
 }
 .find-warning {
   color: var(--accent);

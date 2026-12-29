@@ -749,3 +749,22 @@ test('the past meals and change screens are dark with light text', async () => {
   for (const label of DISH_BOXES) await dark(field(page, label))
   await dark(button(page, 'Delete'))
 })
+
+// Her everyday path: look a dish up, say how much of it she had, save it, and see it on home.
+test('a searched dish, two big bowls, is saved and shows on home with twice the carbs', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await field(page, 'Dish name').fill('dal')
+  await page.getByRole('button', { name: /Sample dal/ }).click()
+  await tap(page, 'big bowl') // made up: 25 g of carbs a bowl
+  await tap(page, 'More') // 1½ bowls
+  await tap(page, 'More') // 2 bowls
+  await tap(page, 'Next')
+  await tap(page, 'Save')
+  await saved(page)
+  await heading(page, 'Usual meals')
+  const card = await cards(page).innerText()
+  expect(card).toContain('Sample dal')
+  expect(card).toContain('about 50 g carbs')
+})

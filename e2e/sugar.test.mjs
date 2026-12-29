@@ -51,7 +51,7 @@ afterAll(async () => {
   if (temp) await rm(temp, { recursive: true, force: true })
 })
 
-// The sugar reading after a meal (passcheck-sugar.md; the number before a test is its check).
+// The sugar reading after a meal (the number before a test is its pass check).
 // Made-up meals and readings only.
 const NOW = new Date('2026-03-10T12:00:00Z')
 const TODAY = '2026-03-11'
@@ -427,6 +427,8 @@ test('24: nothing scrolls sideways at 320 wide', async () => {
   expect(await width()).toBe(320)
   await tap(page, 'Back')
   await past(page).nth(1).click()
+  // Sooner than this, a tap on the card's spot is a double tap's second tap and is dropped.
+  await page.waitForTimeout(600)
   await tap(page, 'Change unit')
   await button(page, 'mg/dL').waitFor()
   expect(await width()).toBe(320)

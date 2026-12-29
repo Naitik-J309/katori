@@ -26,12 +26,16 @@ type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & {
 }
 type Deleted = { meal: Meal; index: number }
 
-// Delete and Undo redraw the screen, so a double tap's second tap would land on whatever is there
-// next. For half a second a tap on the same spot is dropped.
+// Delete, Undo and a tap on a card redraw the screen, so a double tap's second tap would land on
+// whatever is there next. For half a second a tap on the same spot is dropped, until she taps
+// somewhere else.
 export function dropSecondTap(first: { clientX: number; clientY: number }) {
   const { clientX, clientY } = first
   const drop = (next: MouseEvent) => {
-    if (Math.hypot(next.clientX - clientX, next.clientY - clientY) > 44) return
+    if (Math.hypot(next.clientX - clientX, next.clientY - clientY) > 44) {
+      window.removeEventListener('click', drop, true)
+      return
+    }
     next.preventDefault()
     next.stopPropagation()
   }
@@ -178,7 +182,10 @@ function Home(props: {
               <button
                 type="button"
                 className="card"
-                onClick={() => go({ at: 'save', draft: { ...meal, last: meal.date } })}
+                onClick={(event) => {
+                  dropSecondTap(event)
+                  go({ at: 'save', draft: { ...meal, last: meal.date } })
+                }}
               >
                 <span className="photo">
                   <Bowl className="icon" />
@@ -240,7 +247,10 @@ function Past(props: {
               <button
                 type="button"
                 className="card row"
-                onClick={() => props.go({ at: 'change', index, meal })}
+                onClick={(event) => {
+                  dropSecondTap(event)
+                  props.go({ at: 'change', index, meal })
+                }}
               >
                 <What meal={meal}>
                   <SugarLine sugar={meal.sugar} />

@@ -587,3 +587,89 @@ test('5c: the app asks the browser to keep her data when it starts', async () =>
   await page.reload()
   await expect.poll(() => page.evaluate(() => window.askedToKeep)).toBe(true)
 })
+
+// The first tap opens the next screen, so a double tap's second tap must not press what is there.
+// Two real touch taps at one point, 150 ms apart.
+async function touchTwice({ meals, foods, width, height, y, go }) {
+  const context = await browser.newContext({
+    timezoneId: 'Pacific/Kiritimati',
+    viewport: { width, height },
+    hasTouch: true,
+  })
+  onTestFinished(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(5000)
+  await page.clock.setFixedTime(NOW)
+  await page.goto(url)
+  await page.evaluate(
+    ([meals, foods]) => {
+      localStorage.setItem('katori.meals', meals)
+      localStorage.setItem('katori.low', foods)
+    },
+    [JSON.stringify(meals), JSON.stringify(foods)],
+  )
+  await page.reload()
+  await go?.(page)
+  await page.touchscreen.tap(width / 2, y)
+  await page.waitForTimeout(150)
+  await page.touchscreen.tap(width / 2, y)
+  return page
+}
+
+const many = (count, over) => Array.from({ length: count }, (_, i) => ({ ...over, name: `Sample ${i + 1}` }))
+const storedFoods = async (page) => JSON.parse(await raw(page, 'katori.low'))
+
+test.each([
+  [390, 844, 786],
+  [390, 844, 814],
+  [390, 664, 590],
+  [375, 667, 618],
+  [320, 568, 506],
+  [320, 568, 534],
+])('a double tap on a quick food at %i by %i, y %i, opens it and keeps it', async (width, height, y) => {
+  const page = await touchTwice({
+    meals: [],
+    foods: many(10, { carbs: 15, note: '' }),
+    width,
+    height,
+    y,
+    go: (page) => tap(page, 'Low?'),
+  })
+  await button(page, 'Delete').waitFor()
+  expect(await storedFoods(page)).toHaveLength(10)
+})
+
+test.each([
+  [390, 844, 778],
+  [390, 664, 608],
+  [375, 667, 608],
+  [320, 568, 506],
+])('a double tap on a past meal at %i by %i, y %i, opens it and keeps it', async (width, height, y) => {
+  const page = await touchTwice({
+    meals: many(14, meal()),
+    foods: [],
+    width,
+    height,
+    y,
+    go: async (page) => {
+      await tap(page, 'Past meals')
+      await past(page).first().waitFor()
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+    },
+  })
+  await button(page, 'Delete').waitFor()
+  expect(await stored(page)).toHaveLength(14)
+})
+
+test('a double tap on a usual meal under the bottom row opens it and saves nothing', async () => {
+  const usual = ['Lentil soup', 'Vegetable rice bowl with a long made-up name', 'Toast']
+  const page = await touchTwice({
+    meals: usual.map((name) => meal({ name })),
+    foods: [],
+    width: 320,
+    height: 568,
+    y: 562,
+  })
+  await button(page, 'Save').waitFor()
+  expect(await stored(page)).toHaveLength(3)
+})

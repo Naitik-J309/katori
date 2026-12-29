@@ -56,7 +56,10 @@ export function Low({ back }: { back: () => void }) {
               <button
                 type="button"
                 className="card food"
-                onClick={() => setScreen({ at: 'change', index, food })}
+                onClick={(event) => {
+                  dropSecondTap(event)
+                  setScreen({ at: 'change', index, food })
+                }}
               >
                 <span className="what">
                   <span>{food.name}</span>

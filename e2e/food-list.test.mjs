@@ -169,3 +169,17 @@ test('removing the stored list brings the samples back', async () => {
   await search(page, 'Sample dal')
   await found(page, 'Sample dal')
 })
+
+test('a kept list that cannot be read is said on screen, with no samples', async () => {
+  const { page } = await open()
+  // Kept without the count of its foods, so the check refuses it.
+  await page.evaluate(async () => {
+    const cache = await caches.open('food-list')
+    await cache.put('/food-list.json', new Response('{"credits":{},"foods":[]}'))
+  })
+  await search(page, 'Sample')
+  await page.getByText('Food list can’t be read.').waitFor()
+  expect(await page.getByText(/SAMPLE|Sample/).count()).toBe(0)
+  await tap(page, 'Type the carbs yourself')
+  await page.getByLabel('Carbs in grams').waitFor()
+})

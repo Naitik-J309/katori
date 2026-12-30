@@ -168,9 +168,13 @@ type Screen = { food: Food; measureIndex: number; amount: number } | { own: stri
 export function FindDish(props: { list: FoodList; onPick: (found: Found) => void; back?: () => void }) {
   const { onPick, back } = props
   // The list kept on the phone takes the place of the one handed in, once it has been read.
-  const [list, setList] = useState(props.list)
+  // null: a list is kept but cannot be read. The samples are not shown in its place.
+  const [list, setList] = useState<FoodList | null>(props.list)
   useEffect(() => {
-    storedList().then((kept) => kept && setList(kept))
+    storedList().then(
+      (kept) => kept && setList(kept),
+      () => setList(null),
+    )
   }, [])
   const [query, setQuery] = useState('')
   const [screen, setScreen] = useState<Screen>(null)
@@ -187,7 +191,16 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           ‹
         </button>
       )}
-      {screen === null && (
+      {screen === null && !list && (
+        <>
+          <h1>Find a dish</h1>
+          <p className="find-warning">Food list can’t be read.</p>
+          <button type="button" className="find-main" onClick={() => setScreen({ own: '' })}>
+            Type the carbs yourself
+          </button>
+        </>
+      )}
+      {screen === null && list && (
         <>
           <h1>Find a dish</h1>
           <label>
@@ -208,7 +221,7 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           ))}
         </>
       )}
-      {screen && 'food' in screen && (
+      {screen && 'food' in screen && list && (
         <DishView
           list={list}
           {...screen}

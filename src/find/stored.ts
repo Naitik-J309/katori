@@ -72,7 +72,8 @@ export function checkList(list: unknown): FoodList {
  */
 export async function keepList(list: unknown): Promise<void> {
   const next = checkList(list)
-  const kept = await storedList()
+  // A kept list that cannot be read is of no use, so any whole list may replace it.
+  const kept = await storedList().catch(() => null)
   if (kept && next.count < kept.count / 2) throw new Error('much shorter than the kept food list')
   const body = JSON.stringify(next)
   const cache = await caches.open(CACHE)
@@ -80,14 +81,12 @@ export async function keepList(list: unknown): Promise<void> {
   await cache.put(PATH, new Response(body, { headers: { 'content-type': 'application/json' } }))
 }
 
-/** The list kept on the phone, or null when there is none that can be read. */
+/** The list kept on the phone, or null when there is none. Throws when there is one that cannot be read. */
 export async function storedList(): Promise<FoodList | null> {
-  try {
-    const hit = await caches.match(PATH, { cacheName: CACHE })
-    return hit ? checkList(await hit.json()) : null
-  } catch {
-    return null
-  }
+  // Not there outside https and localhost, where nothing can have been stored.
+  if (!('caches' in globalThis)) return null
+  const hit = await caches.match(PATH, { cacheName: CACHE })
+  return hit ? checkList(await hit.json()) : null
 }
 
 export async function removeStoredList(): Promise<void> {

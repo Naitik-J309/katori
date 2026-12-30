@@ -14,14 +14,21 @@ export type Meal = {
 
 const KEY = 'katori.meals'
 
-// Throws unless the stored text is a list of items that pass `ok`, so that damaged data is never
-// written over. Deleted items are in the list too.
-export function readList<T extends Partial<Marks>>(key: string, ok: (item: Partial<T>) => boolean): T[] {
-  const list = JSON.parse(localStorage.getItem(key) ?? '[]')
+// Throws unless this is a list of items that pass `ok`, and gives each one its marks. Deleted items are
+// in the list too.
+export function markedList<T extends Partial<Marks>>(
+  list: unknown,
+  ok: (item: Partial<T>) => boolean,
+  what: string,
+) {
   if (!Array.isArray(list) || !list.every((item) => item && marksOk(item) && ok(item)))
-    throw new Error(`cannot read ${key}`)
+    throw new Error(`cannot read ${what}`)
   return withMarks<T>(list)
 }
+
+// Stored text that fails the check throws, so that damaged data is never written over.
+export const readList = <T extends Partial<Marks>>(key: string, ok: (item: Partial<T>) => boolean): T[] =>
+  markedList<T>(JSON.parse(localStorage.getItem(key) ?? '[]'), ok, key)
 
 // What a screen shows: null when the saved list cannot be read, which is not the same as empty.
 export function savedList<T>(read: () => T[]): T[] | null {
@@ -34,16 +41,14 @@ export function savedList<T>(read: () => T[]): T[] | null {
 }
 
 // ponytail: one localStorage list, rewritten on each save; move to IndexedDB if it nears the 5 MB limit.
-const read = () =>
-  readList<Meal>(
-    KEY,
-    (meal) =>
-      typeof meal.date === 'string' &&
-      typeof meal.name === 'string' &&
-      typeof meal.note === 'string' &&
-      (meal.carbs === null || typeof meal.carbs === 'number') &&
-      (meal.was === undefined || Array.isArray(meal.was)),
-  )
+export const isMeal = (meal: Partial<Meal>) =>
+  typeof meal.date === 'string' &&
+  typeof meal.name === 'string' &&
+  typeof meal.note === 'string' &&
+  (meal.carbs === null || typeof meal.carbs === 'number') &&
+  (meal.was === undefined || Array.isArray(meal.was))
+
+const read = () => readList<Meal>(KEY, isMeal)
 
 export const savedMeals = () => savedList(() => live(read()))
 

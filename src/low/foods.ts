@@ -7,14 +7,12 @@ export type Food = { name: string; carbs: number | null; note: string } & Partia
 
 const KEY = 'katori.low'
 
-const read = () =>
-  readList<Food>(
-    KEY,
-    (food) =>
-      typeof food.name === 'string' &&
-      typeof food.note === 'string' &&
-      (food.carbs === null || typeof food.carbs === 'number'),
-  )
+export const isFood = (food: Partial<Food>) =>
+  typeof food.name === 'string' &&
+  typeof food.note === 'string' &&
+  (food.carbs === null || typeof food.carbs === 'number')
+
+const read = () => readList<Food>(KEY, isFood)
 
 export const savedFoods = () => savedList(() => live(read()))
 

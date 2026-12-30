@@ -128,7 +128,13 @@ export function App() {
       />
     )
   }
-  if (screen.at === 'settings') return <Settings meals={meals} back={home} />
+  if (screen.at === 'settings') {
+    const deleted = () => {
+      setMeals(savedMeals())
+      go({ at: 'home', status: 'Deleted' })
+    }
+    return <Settings meals={meals} back={home} deleted={deleted} />
+  }
   const closeAddLine = addLine ? () => setAddLine(false) : undefined
   return <Home meals={meals} status={screen.status} update={update} closeAddLine={closeAddLine} go={go} />
 }

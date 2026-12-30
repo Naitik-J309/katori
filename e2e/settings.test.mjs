@@ -110,3 +110,88 @@ test('damaged meals are said to be unreadable, not counted as none', async () =>
   await page.getByRole('heading', { name: "Saved meals can't be read" }).waitFor()
   expect(await text(page)).not.toContain('of 7')
 })
+
+const HERS = {
+  'katori.meals': JSON.stringify(MEALS),
+  'katori.low': JSON.stringify([{ name: 'Glucose tablets', carbs: 15, note: '' }]),
+  'katori.sugarUnit': 'mg/dL',
+}
+const stored = (page) =>
+  page.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage[key]])))
+const ASK = 'Delete everything on this phone'
+const DO = 'Delete everything'
+// Past the half second in which a second tap on the same spot is dropped.
+const settle = (page) => page.waitForTimeout(600)
+
+async function ask(page) {
+  await tap(page, 'Settings')
+  await tap(page, ASK)
+  await button(page, DO).waitFor()
+  await settle(page)
+}
+
+test('it lists what goes and asks once more; Cancel and Back change nothing', async () => {
+  const page = await open(HERS)
+  await ask(page)
+  const listed = await page.getByRole('listitem').allInnerTexts()
+  expect(listed.join()).toMatch(/meals.*Low\? foods.*sugar unit/is)
+  expect(await stored(page)).toEqual(HERS)
+  await tap(page, 'Cancel')
+  await button(page, ASK).waitFor()
+  await settle(page)
+  await tap(page, ASK)
+  await tap(page, 'Back')
+  await button(page, ASK).waitFor()
+  expect(await stored(page)).toEqual(HERS)
+})
+
+test('after it, the app is empty, also after a reload', async () => {
+  const page = await open(HERS)
+  await ask(page)
+  await tap(page, DO)
+  await page.getByRole('heading', { name: 'No meals yet' }).waitFor()
+  expect(await page.getByRole('status').innerText()).toBe('Deleted')
+  expect(await stored(page)).toEqual({})
+  await page.reload()
+  await page.getByRole('heading', { name: 'No meals yet' }).waitFor()
+  expect(await stored(page)).toEqual({})
+  await settle(page)
+  await tap(page, 'Low?')
+  await page.getByText('You can add your own foods here.').waitFor()
+})
+
+test('when the phone refuses, it says so and stays', async () => {
+  const page = await open(HERS)
+  await ask(page)
+  await page.evaluate(() => {
+    Storage.prototype.clear = () => {
+      throw new Error('refused')
+    }
+  })
+  await tap(page, DO)
+  await expect.poll(() => page.getByRole('status').innerText()).toBe('Not deleted')
+  expect(await stored(page)).toEqual(HERS)
+})
+
+test.each([
+  [320, 568],
+  [390, 844],
+])('a double tap on either button deletes nothing by itself, at %i by %i', async (width, height) => {
+  const page = await open(HERS, { width, height })
+  await tap(page, 'Settings')
+  const box = await button(page, ASK).boundingBox()
+  for (const x of [box.x + 6, box.x + box.width / 2, box.x + box.width - 6]) {
+    const spot = [x, box.y + box.height / 2]
+    await page.mouse.click(...spot)
+    await page.mouse.click(...spot)
+    await button(page, DO).waitFor()
+    expect(await stored(page)).toEqual(HERS)
+    await settle(page)
+    await tap(page, 'Cancel')
+    await settle(page)
+  }
+  // The first tap of the second one never lands where "Delete everything" was just asked for.
+  await tap(page, ASK)
+  const yes = await button(page, DO).boundingBox()
+  expect(yes.y >= box.y + box.height || yes.y + yes.height <= box.y).toBe(true)
+})

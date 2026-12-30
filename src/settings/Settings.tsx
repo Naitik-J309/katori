@@ -1,12 +1,55 @@
-import { Header, Unread } from '../App'
+import { useState } from 'react'
+import { dropSecondTap, Header, Unread } from '../App'
 import { type Meal, today } from '../meals'
+import { deleteEverything } from './clear'
 import { daysSaved } from './days'
 
-export function Settings({ meals, back }: { meals: Meal[] | null; back: () => void }) {
-  const days = meals && daysSaved(meals, today())
+export function Settings(props: { meals: Meal[] | null; back: () => void; deleted: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [status, setStatus] = useState('')
+  const days = props.meals && daysSaved(props.meals, today())
+  const ask = (next: boolean) => {
+    setAsking(next)
+    setStatus('')
+  }
+
+  if (asking) {
+    return (
+      <main>
+        <Header title="Are you sure?" back={() => ask(false)} />
+        <p>This deletes from this phone:</p>
+        <ul>
+          <li>Your meals, with their sugar readings</li>
+          <li>Your Low? foods</li>
+          <li>Your sugar unit</li>
+        </ul>
+        <p>It cannot be undone.</p>
+        <button
+          type="button"
+          onClick={(event) => {
+            dropSecondTap(event)
+            deleteEverything().then(props.deleted, () => setStatus('Not deleted'))
+          }}
+        >
+          Delete everything
+        </button>
+        <button
+          type="button"
+          onClick={(event) => {
+            dropSecondTap(event)
+            ask(false)
+          }}
+        >
+          Cancel
+        </button>
+        <p role="status">{status}</p>
+      </main>
+    )
+  }
+
   return (
     <main>
-      <Header title="Settings" back={back} />
+      <Header title="Settings" back={props.back} />
       {days === null ? (
         <Unread what="meals" />
       ) : (
@@ -16,6 +59,17 @@ export function Settings({ meals, back }: { meals: Meal[] | null; back: () => vo
           <p>7 days before: {`${days.before} of 7`}</p>
         </>
       )}
+      {/* At the foot of the screen, away from where the next screen puts "Delete everything". */}
+      <button
+        type="button"
+        className="bottom"
+        onClick={(event) => {
+          dropSecondTap(event)
+          ask(true)
+        }}
+      >
+        Delete everything on this phone
+      </button>
     </main>
   )
 }

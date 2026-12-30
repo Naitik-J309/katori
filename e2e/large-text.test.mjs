@@ -169,3 +169,11 @@ test.each(SIZES)(
     await look(page, 'the sugar box')
   },
 )
+
+test.each(SIZES)('at %i by %i, text %i%%: Settings and what it asks', async (width, height, percent) => {
+  const page = await open(width, height, percent)
+  await tap(page, 'Settings')
+  await look(page, 'Settings')
+  await tap(page, 'Delete everything on this phone')
+  await look(page, 'Are you sure?')
+})

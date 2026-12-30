@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { build } from 'vite'
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { hers } from './hers.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
@@ -84,7 +85,7 @@ const past = (page) => page.getByRole('list', { name: 'Past meals' }).getByRole(
 const see = (page, text) => page.getByText(text).first().waitFor()
 const count = (page, text) => page.getByText(text).count()
 const raw = (page, key) => page.evaluate((key) => localStorage.getItem(key), key)
-const stored = async (page) => JSON.parse(await raw(page, 'katori.meals'))
+const stored = async (page) => hers(JSON.parse(await raw(page, 'katori.meals')))
 const status = (page, text) =>
   expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe(text)
 
@@ -452,7 +453,7 @@ async function doubleTap(page, [x, y]) {
   await page.mouse.click(x, y)
 }
 
-const listed = async (page, kind) => JSON.parse(await raw(page, kind.key))
+const listed = async (page, kind) => hers(JSON.parse(await raw(page, kind.key)))
 
 const TAPS = Object.keys(LISTS).flatMap((name) =>
   [2, 15].flatMap((size) => ['left', 'middle', 'right'].map((end) => [name, size, end])),
@@ -617,7 +618,7 @@ async function touchTwice({ meals, foods, width, height, y, go }) {
 }
 
 const many = (count, over) => Array.from({ length: count }, (_, i) => ({ ...over, name: `Sample ${i + 1}` }))
-const storedFoods = async (page) => JSON.parse(await raw(page, 'katori.low'))
+const storedFoods = async (page) => hers(JSON.parse(await raw(page, 'katori.low')))
 
 test.each([
   [390, 844, 786],

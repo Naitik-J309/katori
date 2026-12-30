@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { build } from 'vite'
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { hers } from './hers.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const types = {
@@ -98,7 +99,8 @@ const field = (page, label) => page.getByLabel(label, { exact: true })
 const cards = (page) => page.getByRole('list', { name: 'Usual meals' }).getByRole('button')
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
 const see = (page, text) => page.getByText(text).first().waitFor()
-const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('katori.meals') ?? '[]'))
+const stored = async (page) =>
+  hers(await page.evaluate(() => JSON.parse(localStorage.getItem('katori.meals') ?? '[]')))
 const saved = (page) =>
   expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe('Saved')
 

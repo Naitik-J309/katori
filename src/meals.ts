@@ -1,3 +1,4 @@
+import { changeItem, live, type Marks, marksOk, newMarks, restoreItem, withMarks } from './records'
 import type { Sugar } from './sugar/sugar'
 
 // An unknown number is null, never 0.
@@ -9,16 +10,17 @@ export type Meal = {
   date: string // YYYY-MM-DD
   was?: (number | null)[] // carbs it had before a fix, so it stays the same usual meal
   sugar?: Sugar // one reading after the meal, checked where it is shown
-}
+} & Partial<Marks> // every saved meal has them
 
 const KEY = 'katori.meals'
 
 // Throws unless the stored text is a list of items that pass `ok`, so that damaged data is never
-// written over.
-export function readList<T>(key: string, ok: (item: Partial<T>) => boolean): T[] {
+// written over. Deleted items are in the list too.
+export function readList<T extends Partial<Marks>>(key: string, ok: (item: Partial<T>) => boolean): T[] {
   const list = JSON.parse(localStorage.getItem(key) ?? '[]')
-  if (!Array.isArray(list) || !list.every((item) => item && ok(item))) throw new Error(`cannot read ${key}`)
-  return list
+  if (!Array.isArray(list) || !list.every((item) => item && marksOk(item) && ok(item)))
+    throw new Error(`cannot read ${key}`)
+  return withMarks<T>(list)
 }
 
 // What a screen shows: null when the saved list cannot be read, which is not the same as empty.
@@ -43,13 +45,13 @@ const read = () =>
       (meal.was === undefined || Array.isArray(meal.was)),
   )
 
-export const savedMeals = () => savedList(read)
+export const savedMeals = () => savedList(() => live(read()))
 
 // Newest first. Throws when the meal was not stored.
 export function addMeal(meal: Meal): Meal[] {
-  const meals = [meal, ...read()]
+  const meals = [{ ...meal, ...newMarks() }, ...read()]
   localStorage.setItem(KEY, JSON.stringify(meals))
-  return meals
+  return live(meals)
 }
 
 // Stores the list after `edit`. Throws when it was not stored.
@@ -57,21 +59,17 @@ function rewrite(edit: (meals: Meal[]) => void): Meal[] {
   const meals = read()
   edit(meals)
   localStorage.setItem(KEY, JSON.stringify(meals))
-  return meals
+  return live(meals)
 }
 
 // Puts `next` in the place of the meal at `index`, or takes it out when there is no `next`.
 // `old` is the meal she was shown; another one in its place is not touched.
 export function changeMeal(index: number, old: Meal, next?: Meal): Meal[] {
-  return rewrite((meals) => {
-    if (JSON.stringify(meals[index]) !== JSON.stringify(old)) throw new Error('meal has moved')
-    if (next) meals.splice(index, 1, fixed(old, next))
-    else meals.splice(index, 1)
-  })
+  return rewrite((meals) => changeItem(meals, index, old, next && fixed(old, next)))
 }
 
 export function restoreMeal(index: number, meal: Meal): Meal[] {
-  return rewrite((meals) => meals.splice(index, 0, meal))
+  return rewrite((meals) => restoreItem(meals, index, meal))
 }
 
 // Same name (or note) with new carbs is the same meal put right; anything else is another meal.

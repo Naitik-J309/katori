@@ -183,3 +183,24 @@ test('a kept list that cannot be read is said on screen, with no samples', async
   await tap(page, 'Type the carbs yourself')
   await page.getByLabel('Carbs in grams').waitFor()
 })
+
+test('while the kept list is being read, no sample dish is offered', async () => {
+  const { page } = await open()
+  // Kept without the count of its foods, so the check refuses it.
+  await page.evaluate(async () => {
+    const cache = await caches.open('food-list')
+    await cache.put('/food-list.json', new Response('{"credits":{},"foods":[]}'))
+  })
+  // Holds the read of the kept list back until `read()`.
+  await page.addInitScript(() => {
+    const match = caches.match.bind(caches)
+    const held = new Promise((resolve) => {
+      window.read = resolve
+    })
+    caches.match = (...args) => held.then(() => match(...args))
+  })
+  await search(page, 'Sample')
+  expect(await page.getByText(/SAMPLE|Sample/).count()).toBe(0)
+  await page.evaluate(() => window.read())
+  await page.getByText('Food list can’t be read.').waitFor()
+})

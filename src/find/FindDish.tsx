@@ -167,15 +167,18 @@ type Screen = { food: Food; measureIndex: number; amount: number } | { own: stri
 /** Takes the food list, hands back what she chose. It does not save. */
 export function FindDish(props: { list: FoodList; onPick: (found: Found) => void; back?: () => void }) {
   const { onPick, back } = props
-  // The list kept on the phone takes the place of the one handed in, once it has been read.
-  // null: a list is kept but cannot be read. The samples are not shown in its place.
-  const [list, setList] = useState<FoodList | null>(props.list)
+  // The list kept on the phone, or the one handed in when none is kept. undefined until that is
+  // known, so no dish is offered and then swapped out. null: a list is kept but cannot be read, and
+  // the samples are not shown in its place.
+  const [list, setList] = useState<FoodList | null | undefined>(
+    'caches' in globalThis ? undefined : props.list,
+  )
   useEffect(() => {
     storedList().then(
-      (kept) => kept && setList(kept),
+      (kept) => setList(kept ?? props.list),
       () => setList(null),
     )
-  }, [])
+  }, [props.list])
   const [query, setQuery] = useState('')
   const [screen, setScreen] = useState<Screen>(null)
 
@@ -191,7 +194,7 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           ‹
         </button>
       )}
-      {screen === null && !list && (
+      {screen === null && list === null && (
         <>
           <h1>Find a dish</h1>
           <p className="find-warning">Food list can’t be read.</p>
@@ -200,25 +203,29 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           </button>
         </>
       )}
-      {screen === null && list && (
+      {screen === null && list !== null && (
         <>
           <h1>Find a dish</h1>
           <label>
             Dish name
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <Results
-            list={list}
-            query={query}
-            onChoose={(food) => setScreen({ food, measureIndex: 0, amount: 1 })}
-            onOwn={() => setScreen({ own: query.trim() })}
-          />
-          <h2>Where the numbers come from</h2>
-          {Object.entries(list.credits).map(([id, line]) => (
-            <p key={id} className="find-muted find-credit">
-              {line}
-            </p>
-          ))}
+          {list && (
+            <>
+              <Results
+                list={list}
+                query={query}
+                onChoose={(food) => setScreen({ food, measureIndex: 0, amount: 1 })}
+                onOwn={() => setScreen({ own: query.trim() })}
+              />
+              <h2>Where the numbers come from</h2>
+              {Object.entries(list.credits).map(([id, line]) => (
+                <p key={id} className="find-muted find-credit">
+                  {line}
+                </p>
+              ))}
+            </>
+          )}
         </>
       )}
       {screen && 'food' in screen && list && (

@@ -68,7 +68,7 @@ export function useSugar(saved: unknown) {
       <h2>Sugar reading</h2>
       {saved !== undefined && !old && <SugarLine sugar={saved} />}
       {(!unit || picking) && (
-        <div className="notice">
+        <div className="notice units">
           <span className="muted">Unit</span>
           {UNITS.map((choice) => (
             <button key={choice} type="button" onClick={() => pick(choice)}>

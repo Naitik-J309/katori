@@ -130,6 +130,12 @@ async function ask(page) {
   await settle(page)
 }
 
+test('it says that a copy in Safari is separate and has to be deleted there', async () => {
+  const page = await open(HERS)
+  await ask(page)
+  await page.getByText('A copy opened in Safari is separate. Delete it there too.').waitFor()
+})
+
 test('it lists what goes and asks once more; Cancel and Back change nothing', async () => {
   const page = await open(HERS)
   await ask(page)

@@ -24,6 +24,7 @@ export function Settings(props: { meals: Meal[] | null; back: () => void; delete
           <li>Your sugar unit</li>
           <li>Any food list kept on this phone</li>
         </ul>
+        <p>A copy opened in Safari is separate. Delete it there too.</p>
         <p>It cannot be undone.</p>
         <button
           type="button"

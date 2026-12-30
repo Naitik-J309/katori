@@ -392,7 +392,8 @@ function Save(props: {
     const text = (field: string) => String(typed.get(field) ?? '').trim()
     // Number('') is 0, so an empty calories box stays unknown.
     const carbs = text('carbs')
-    const { sugar, unfinished } = remove ? reading.read() : {}
+    const { sugar, unfinished, noNumber } = remove ? reading.read() : {}
+    if (noNumber) return setStatus('Type the sugar number, or clear the time.')
     const meal = {
       ...(sugar !== undefined && { sugar }),
       name: text('name'),

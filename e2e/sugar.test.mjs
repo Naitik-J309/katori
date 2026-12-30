@@ -228,14 +228,52 @@ test('9, 10, 11: add, change and remove one reading, also after a reload', async
   expect(errors).toEqual([])
 })
 
-test.each(['', '   '])('12: a box holding "%s" saves no reading, even with a time', async (typed) => {
+const NO_NUMBER = 'Type the sugar number, or clear the time.'
+
+test.each(['', '   '])(
+  '12: a time with a box holding "%s" is never dropped behind "Saved"',
+  async (typed) => {
+    const { page } = await open([meal()], MMOL)
+    await change(page)
+    await field(page, 'Name').fill('Jam toast')
+    await box(page).fill(typed)
+    await time(page).fill('14:30')
+    await tap(page, 'Save')
+    await status(page, NO_NUMBER)
+    // Nothing is stored, and what she typed is still there.
+    expect((await stored(page))[0]).toEqual(meal())
+    expect(await field(page, 'Name').inputValue()).toBe('Jam toast')
+    expect(await box(page).inputValue()).toBe(typed)
+    expect(await time(page).inputValue()).toBe('14:30')
+    // With the number it saves both.
+    await box(page).fill('5.6')
+    await save(page)
+    expect((await stored(page))[0].sugar).toEqual(reading())
+  },
+)
+
+test('12: with the time cleared, it saves the meal with no reading', async () => {
   const { page } = await open([meal()], MMOL)
   await change(page)
-  await box(page).fill(typed)
   await time(page).fill('14:30')
+  await tap(page, 'Save')
+  await status(page, NO_NUMBER)
+  await time(page).fill('')
   await save(page)
   expect((await stored(page))[0]).toEqual(meal())
-  expect(await line(page)).not.toMatch(/sugar/i)
+})
+
+test.each([
+  ['a changed time asks for the number', '15:05', NO_NUMBER, reading()],
+  ['the saved time alone goes with its number', '14:30', 'Saved', undefined],
+])('12: over a saved reading with the number removed, %s', async (_, typed, said, sugar) => {
+  const { page } = await open([meal({ sugar: reading() })], MMOL)
+  await change(page)
+  await box(page).fill('')
+  await time(page).fill(typed)
+  await tap(page, 'Save')
+  await status(page, said)
+  expect((await stored(page))[0].sugar).toEqual(sugar)
 })
 
 test('13: with no time it says so, and none is filled in for her', async () => {
@@ -288,20 +326,30 @@ async function halfTime(page) {
   expect(await time(page).evaluate((input) => input.validity.badInput)).toBe(true)
 }
 
-test.each([
-  ['no number', '', undefined, 'Saved'],
-  ['a new number', '5.6', reading({ time: '' }), UNFINISHED],
-])('16: a half-typed time never stops Save (%s)', async (_, typed, sugar, said) => {
+test.each([['a new number', '5.6', reading({ time: '' }), UNFINISHED]])(
+  '16: a half-typed time never stops Save (%s)',
+  async (_, typed, sugar, said) => {
+    const { page } = await open([meal()], MMOL)
+    await change(page)
+    await box(page).fill(typed)
+    await halfTime(page)
+    await field(page, 'Name').fill('Jam toast')
+    await tap(page, 'Save')
+    await status(page, said)
+    const [kept] = await stored(page)
+    expect(kept.name).toBe('Jam toast')
+    expect(kept.sugar).toEqual(sugar)
+  },
+)
+
+test('16: a half-typed time with no number is not dropped either', async () => {
   const { page } = await open([meal()], MMOL)
   await change(page)
-  await box(page).fill(typed)
   await halfTime(page)
-  await field(page, 'Name').fill('Jam toast')
   await tap(page, 'Save')
-  await status(page, said)
-  const [kept] = await stored(page)
-  expect(kept.name).toBe('Jam toast')
-  expect(kept.sugar).toEqual(sugar)
+  await status(page, NO_NUMBER)
+  expect((await stored(page))[0]).toEqual(meal())
+  expect(await time(page).evaluate((input) => input.validity.badInput)).toBe(true)
 })
 
 test.each([

@@ -662,15 +662,19 @@ test.each([
   expect(await stored(page)).toHaveLength(14)
 })
 
-test('a double tap on a usual meal under the bottom row opens it and saves nothing', async () => {
-  const usual = ['Lentil soup', 'Vegetable rice bowl with a long made-up name', 'Toast']
-  const page = await touchTwice({
-    meals: usual.map((name) => meal({ name })),
-    foods: [],
-    width: 320,
-    height: 568,
-    y: 562,
-  })
-  await button(page, 'Save').waitFor()
-  expect(await stored(page)).toHaveLength(3)
-})
+test.each([554, 562, 567])(
+  'a double tap in the strip under the bottom row, y %i, opens and saves nothing',
+  async (y) => {
+    const usual = ['Lentil soup', 'Vegetable rice bowl with a long made-up name', 'Toast']
+    const page = await touchTwice({
+      meals: usual.map((name) => meal({ name })),
+      foods: [],
+      width: 320,
+      height: 568,
+      y,
+    })
+    await page.waitForTimeout(100)
+    await page.getByRole('heading', { name: 'Usual meals' }).waitFor({ timeout: 1000 })
+    expect(await stored(page)).toHaveLength(3)
+  },
+)

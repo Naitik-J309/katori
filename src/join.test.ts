@@ -59,6 +59,12 @@ describe('joinCopies', () => {
     expect(joined([read], [fixed])).toEqual([{ ...fixed, sugar }])
   })
 
+  test('either way round gives the same order', () => {
+    const [x, y, z, w] = ['x', 'y', 'z', 'w'].map((id) => marked(id, 1))
+    const one = joinCopies(copy([y, x]), copy([z, x, w])).meals
+    expect(joinCopies(copy([z, x, w]), copy([y, x])).meals).toEqual(one)
+  })
+
   test('older data with no ids is the same items in both copies', () => {
     // The two teas are identical, and one copy has one more of them.
     const old = [meal('Rice'), meal('Tea'), meal('Tea')]

@@ -52,7 +52,8 @@ function check(copy: unknown) {
 
 /** The newest change of every item in either copy, deleted ones included. Throws on damaged input. */
 export function joinCopies(a: unknown, b: unknown): Copy {
-  const one = check(a)
-  const other = check(b)
+  // Where the two lists do not settle the order, it comes from which one is taken first. That is picked
+  // from what they hold, so either way round gives the same order.
+  const [one, other] = [check(a), check(b)].sort((x, y) => (canon(x) < canon(y) ? -1 : 1))
   return { meals: joinList(one.meals, other.meals), foods: joinList(one.foods, other.foods) }
 }

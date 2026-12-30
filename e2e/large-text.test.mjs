@@ -174,6 +174,9 @@ test.each(SIZES)('at %i by %i, text %i%%: Settings and what it asks', async (wid
   const page = await open(width, height, percent)
   await tap(page, 'Settings')
   await look(page, 'Settings')
+  // A title wider than the room beside the arrow moves under it, not into the margin.
+  const spill = await page.locator('header').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(spill, 'the Settings title').toBeLessThanOrEqual(0)
   await tap(page, 'Delete everything on this phone')
   await look(page, 'Are you sure?')
 })

@@ -54,8 +54,13 @@ button:active:enabled {
 nav,
 header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
+}
+/* Goes under the Back arrow only when its longest word does not fit beside it. */
+header h1 {
+  flex: 1;
 }
 nav {
   justify-content: space-between;

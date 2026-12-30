@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import {
   amountOf,
   amountStep,
@@ -15,6 +15,7 @@ import {
   toResult,
   totals,
 } from './foods'
+import { storedList } from './stored'
 import './find.css'
 
 function About({ food, children }: { food: Food; children?: ReactNode }) {
@@ -165,7 +166,12 @@ type Screen = { food: Food; measureIndex: number; amount: number } | { own: stri
 
 /** Takes the food list, hands back what she chose. It does not save. */
 export function FindDish(props: { list: FoodList; onPick: (found: Found) => void; back?: () => void }) {
-  const { list, onPick, back } = props
+  const { onPick, back } = props
+  // The list kept on the phone takes the place of the one handed in, once it has been read.
+  const [list, setList] = useState(props.list)
+  useEffect(() => {
+    storedList().then((kept) => kept && setList(kept))
+  }, [])
   const [query, setQuery] = useState('')
   const [screen, setScreen] = useState<Screen>(null)
 

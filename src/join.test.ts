@@ -52,6 +52,13 @@ describe('joinCopies', () => {
     expect(joined(out, [x])).toEqual(out)
   })
 
+  test('a sugar reading added in one copy survives a later carb fix in the other', () => {
+    const sugar = { value: '7.2', unit: 'mmol/L', time: '10:00' } as const
+    const read = { ...marked('a', 2), sugar }
+    const fixed = { ...marked('a', 3), carbs: 50 }
+    expect(joined([read], [fixed])).toEqual([{ ...fixed, sugar }])
+  })
+
   test('older data with no ids is the same items in both copies', () => {
     // The two teas are identical, and one copy has one more of them.
     const old = [meal('Rice'), meal('Tea'), meal('Tea')]

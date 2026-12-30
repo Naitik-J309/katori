@@ -14,6 +14,15 @@ function newer<T extends Marks>(x: T, y: T): T {
   return canon(x) >= canon(y) ? x : y
 }
 
+// The newer change, plus the loser's sugar reading if the winner has none, so a change to something else
+// does not drop it. This cannot tell "removed" from "never had": a removed reading comes back from a copy
+// that still has it. Decide that before anything calls this.
+function merge<T extends Marks & { sugar?: unknown }>(x: T, y: T): T {
+  const won = newer(x, y)
+  const { sugar } = won === x ? y : x
+  return won.sugar === undefined && sugar !== undefined ? { ...won, sugar } : won
+}
+
 // ponytail: looks each item up by walking the list; index by id if thousands of items make it slow.
 function joinList<T extends Marks>(a: T[], b: T[]): T[] {
   const out = [...a]
@@ -22,7 +31,7 @@ function joinList<T extends Marks>(a: T[], b: T[]): T[] {
   let following: T | undefined
   for (const item of [...b].reverse()) {
     const at = out.findIndex((had) => had.id === item.id)
-    if (at >= 0) out[at] = newer(out[at], item)
+    if (at >= 0) out[at] = merge(out[at], item)
     else out.splice(following ? out.findIndex((had) => had.id === following?.id) : out.length, 0, item)
     following = item
   }

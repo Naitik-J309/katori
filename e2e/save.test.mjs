@@ -176,7 +176,7 @@ test('home shows at most three usual meals, most saved first', async () => {
     expect(await button(page, name).count()).toBe(1)
 })
 
-test('"Past meals" opens its list and "Settings" "Coming next", both with "Back" to home', async () => {
+test('"Past meals" and "Settings" open their own screens, both with "Back" to home', async () => {
   const { page } = await open()
   await tap(page, 'Past meals')
   await heading(page, 'Past meals')
@@ -185,7 +185,7 @@ test('"Past meals" opens its list and "Settings" "Coming next", both with "Back"
   await button(page, 'Add a meal').waitFor()
 
   await tap(page, 'Settings')
-  await see(page, 'Coming next')
+  await heading(page, 'Settings')
   await tap(page, 'Back')
   await button(page, 'Add a meal').waitFor()
 })

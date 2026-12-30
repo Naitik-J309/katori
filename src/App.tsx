@@ -14,6 +14,7 @@ import {
   today,
   usualMeals,
 } from './meals'
+import { Settings } from './settings/Settings'
 import { SugarLine, useSugar } from './sugar/sugar'
 import { useUpdate } from './update'
 
@@ -53,7 +54,7 @@ type Screen =
   | { at: 'save'; draft: Draft }
   | { at: 'past'; status?: string; deleted?: Deleted }
   | { at: 'change'; index: number; meal: Meal }
-  | { at: 'soon'; title: string }
+  | { at: 'settings' }
 
 export function App() {
   const [meals, setMeals] = useState(savedMeals)
@@ -127,14 +128,7 @@ export function App() {
       />
     )
   }
-  if (screen.at === 'soon') {
-    return (
-      <main>
-        <Header title={screen.title} back={home} />
-        <p>Coming next</p>
-      </main>
-    )
-  }
+  if (screen.at === 'settings') return <Settings meals={meals} back={home} />
   const closeAddLine = addLine ? () => setAddLine(false) : undefined
   return <Home meals={meals} status={screen.status} update={update} closeAddLine={closeAddLine} go={go} />
 }
@@ -154,7 +148,7 @@ function Home(props: {
         <button type="button" className="plain" onClick={() => go({ at: 'past' })}>
           Past meals
         </button>
-        <button type="button" className="plain" onClick={() => go({ at: 'soon', title: 'Settings' })}>
+        <button type="button" className="plain" onClick={() => go({ at: 'settings' })}>
           Settings
         </button>
       </nav>

@@ -26,7 +26,7 @@ export type Food = {
   /** The id of the home version this one belongs to. */
   same_food?: string | null
 }
-export type FoodList = { credits: Record<string, string>; foods: Food[] }
+export type FoodList = { count: number; credits: Record<string, string>; foods: Food[] }
 export type Measure = { label: string; carbs: number | null; calories: number | null }
 export type Found = { name: string; carbs: number; calories: number | null; note: string }
 

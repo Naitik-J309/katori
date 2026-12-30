@@ -55,7 +55,11 @@ const food = (id, name) => ({
   look: [],
 })
 // Made up.
-const list = (name) => ({ credits: { made: `MADE UP credit for ${name}` }, foods: [food('a', name)] })
+const list = (name) => ({
+  count: 1,
+  credits: { made: `MADE UP credit for ${name}` },
+  foods: [food('a', name)],
+})
 
 async function open() {
   const dir = await mkdtemp(join(temp, 'site-'))
@@ -129,7 +133,8 @@ test('a new list replaces the old whole; a damaged one changes nothing', async (
   await keep(page, list('Newer broth'))
   const half = list('Half list')
   half.foods.push({ ...food('b', 'Cut off'), portions: null })
-  for (const bad of [half, { credits: {}, foods: [] }, null]) {
+  half.count = 2
+  for (const bad of [half, { count: 0, credits: {}, foods: [] }, null]) {
     await expect(keep(page, bad)).rejects.toThrow('food list')
   }
   await search(page, 'broth')

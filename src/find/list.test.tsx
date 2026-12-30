@@ -69,6 +69,7 @@ const bundled = counted('Bundle tiffin', '1 plate', {
 const trace = counted('Thin sip', '1 cup', { portions: [portion('1 cup', 0.3, 4)] })
 
 const list: FoodList = {
+  count: 11,
   credits: {
     a: 'MADE UP book A, licence invented',
     b: 'MADE UP paper B, https://example.invalid/a-long-made-up-address',

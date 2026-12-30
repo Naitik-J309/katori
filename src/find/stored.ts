@@ -11,6 +11,8 @@ const object: Check = (v) => typeof v === 'object' && v !== null && !Array.isArr
 const text: Check = (v) => typeof v === 'string'
 const flag: Check = (v) => typeof v === 'boolean'
 const number: Check = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
+// Food cannot hold more than its own weight in carbs.
+const per100: Check = (v) => number(v) && (v === null || (v as number) <= 100)
 const oneOf =
   (...known: unknown[]): Check =>
   (v) =>
@@ -37,7 +39,7 @@ const food = shape({
   other_names: each(text),
   unit: oneOf('g', 'ml'),
   tag: oneOf(null, 'Measured', 'Label', 'Estimate'),
-  carbs_100g: number,
+  carbs_100g: per100,
   kcal_100g: number,
   portions: each(shape({ name: text, carbs: number, calories: number })),
   sources: shape({ carbs: source, calories: source }),
@@ -55,16 +57,24 @@ const whole = shape({
 /** Gives the list back, or throws when it is not a whole, usable food list. */
 export function checkList(list: unknown): FoodList {
   if (whole(list)) {
-    const { foods } = list as FoodList
+    const { count, foods } = list as FoodList
     // An empty list is taken to be a broken one, so it never replaces a good one.
-    if (foods.length && new Set(foods.map((f) => f.id)).size === foods.length) return list as FoodList
+    // `count` is how many foods the file says it holds, so a list that lost some is refused.
+    if (foods.length && count === foods.length && new Set(foods.map((f) => f.id)).size === foods.length)
+      return list as FoodList
   }
   throw new Error('not a whole food list')
 }
 
-/** Stores a new list in place of the old one. Throws, and keeps the old one, when it cannot. */
+/**
+ * Stores a new list in place of the old one. Throws, and keeps the old one, when it cannot, or when the
+ * new one has less than half as many foods.
+ */
 export async function keepList(list: unknown): Promise<void> {
-  const body = JSON.stringify(checkList(list))
+  const next = checkList(list)
+  const kept = await storedList()
+  if (kept && next.count < kept.count / 2) throw new Error('much shorter than the kept food list')
+  const body = JSON.stringify(next)
   const cache = await caches.open(CACHE)
   // One put replaces the old list whole, or not at all.
   await cache.put(PATH, new Response(body, { headers: { 'content-type': 'application/json' } }))

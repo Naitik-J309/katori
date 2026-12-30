@@ -134,7 +134,7 @@ test('it lists what goes and asks once more; Cancel and Back change nothing', as
   const page = await open(HERS)
   await ask(page)
   const listed = await page.getByRole('listitem').allInnerTexts()
-  expect(listed.join()).toMatch(/meals.*Low\? foods.*sugar unit/is)
+  expect(listed.join()).toMatch(/meals.*Low\? foods.*sugar unit.*food list/is)
   expect(await stored(page)).toEqual(HERS)
   await tap(page, 'Cancel')
   await button(page, ASK).waitFor()
@@ -158,6 +158,15 @@ test('after it, the app is empty, also after a reload', async () => {
   await settle(page)
   await tap(page, 'Low?')
   await page.getByText('You can add your own foods here.').waitFor()
+})
+
+test('a food list kept on the phone goes too', async () => {
+  const page = await open(HERS)
+  await page.evaluate(async () => (await caches.open('food-list')).put('/food-list.json', new Response('{}')))
+  await ask(page)
+  await tap(page, DO)
+  await page.getByRole('heading', { name: 'No meals yet' }).waitFor()
+  expect(await page.evaluate(() => caches.has('food-list'))).toBe(false)
 })
 
 test('when the phone refuses, it says so and stays', async () => {

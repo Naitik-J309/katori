@@ -11,11 +11,11 @@
   --edge: #7a8494; /* control border */
   --line: #ffffff26; /* divider and inactive control */
   --font: -apple-system, system-ui, sans-serif;
-  --t-figure: 32px;
-  --t-title: 32px;
-  --t-h2: 20px;
-  --t-body: 17px;
-  --t-small: 15px;
+  --t-figure: 1.882rem;
+  --t-title: 1.882rem;
+  --t-h2: 1.176rem;
+  --t-body: 1rem;
+  --t-small: 0.882rem;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -35,4 +35,14 @@
   --carb-box: 80px;
   --icon: 24px;
   --icon-big: 64px;
+}
+/* The text sizes are in rem. An iPhone passes its Text Size setting to this font and no other way. */
+html {
+  font-size: 17px;
+}
+@supports (font: -apple-system-body) {
+  html {
+    /* biome-ignore lint/a11y/useGenericFontNames: a system font keyword, not a family name */
+    font: -apple-system-body;
+  }
 }

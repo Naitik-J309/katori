@@ -180,3 +180,22 @@ test.each(SIZES)('at %i by %i, text %i%%: Settings and what it asks', async (wid
   await tap(page, 'Delete everything on this phone')
   await look(page, 'Are you sure?')
 })
+
+test('text follows the size set on the phone', async () => {
+  const page = await open(390, 844, 100)
+  const sizes = () =>
+    page.evaluate(() =>
+      [document.body, document.querySelector('h1'), document.querySelector('main button')].map((el) =>
+        Number.parseFloat(getComputedStyle(el).fontSize),
+      ),
+    )
+  await button(page, 'Add a meal').waitFor()
+  const before = await sizes()
+  // The phone's setting reaches a web page only as the size of the root text, through this font.
+  // Chrome does not know it, so the test sets the root size itself and reads the line that asks for it.
+  await page.addStyleTag({ content: 'html{font-size:34px}' })
+  const after = await sizes()
+  for (const [i, size] of after.entries()) expect(size).toBeCloseTo(before[i] * 2, 0)
+  const css = await readFile(join(root, 'src/tokens.css'), 'utf8')
+  expect(css).toContain('font: -apple-system-body')
+})

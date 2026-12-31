@@ -243,6 +243,26 @@ test.each(SIZES)(
   },
 )
 
+// The unit beside the sugar number may be narrow where the digits are wide, as with DejaVu Sans. A
+// one-width font, which every computer has, is such a font. Room for two more digits is asked for.
+test.each(SIZES)(
+  'at %i by %i, text %i%%, one-width font: the sugar number has room to spare',
+  async (width, height, percent) => {
+    const page = await open(width, height, percent, { 'katori.sugarUnit': 'mg/dL', ...LONG })
+    await page.addStyleTag({ content: ':root{--font:monospace}' })
+    await tap(page, 'Past meals')
+    await page.getByRole('list', { name: 'Past meals' }).getByRole('button').first().click()
+    await button(page, 'Delete').waitFor()
+    await look(page, 'Change this meal')
+    const spare = await page.getByLabel('Sugar reading (mg/dL)').evaluate((input) => {
+      const canvas = document.createElement('canvas').getContext('2d')
+      canvas.font = getComputedStyle(input).font
+      return (input.clientWidth - canvas.measureText(input.value).width) / canvas.measureText('0').width
+    })
+    expect(spare, 'room to spare, in digits').toBeGreaterThan(2)
+  },
+)
+
 test('text follows the size set on the phone', async () => {
   const page = await open(390, 844, 100)
   const sizes = () =>

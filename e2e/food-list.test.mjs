@@ -152,7 +152,11 @@ test('the stored list is still there after an app update', async () => {
   await writeFile(join(dir, 'sw.js'), worker.replace(version, "const version = '2222222222222222'"))
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update())
   await page.getByText('A new version is ready').waitFor({ timeout: 8000 })
+  // The app reloads itself once the older version is deleted. search() reloads again, so wait for that
+  // first: a reload asked for while another is under way can fail.
+  const reloaded = page.waitForEvent('load')
   await tap(page, 'Update')
+  await reloaded
   await expect
     .poll(() => page.evaluate(() => caches.keys()), { timeout: 8000 })
     .toEqual(expect.arrayContaining(['food-list', 'katori-2222222222222222']))

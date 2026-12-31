@@ -181,6 +181,65 @@ test.each(SIZES)('at %i by %i, text %i%%: Settings and what it asks', async (wid
   await look(page, 'Are you sure?')
 })
 
+// A font may be wider than the one this computer draws with. So the longest numbers, four digits and
+// a decimal, are looked at again in a wide one: Verdana on a Mac, DejaVu Sans on Linux.
+const WIDE_FONT = ':root{--font:Verdana,"DejaVu Sans"}'
+const LONG = {
+  'katori.meals': JSON.stringify([
+    meal({ name: 'Lentil soup', carbs: 1234.5, sugar: { value: '1234.5', unit: 'mg/dL', time: '14:30' } }),
+    meal({ name: 'Porridge', carbs: null }),
+  ]),
+  'katori.low': JSON.stringify([{ name: 'Juice', carbs: 1234.5, note: '' }]),
+}
+
+test.each(SIZES)('at %i by %i, text %i%%, wide font: long numbers stay whole', async (width, height, percent) => {
+  const page = await open(width, height, percent, { 'katori.sugarUnit': 'mg/dL', ...LONG })
+  await page.addStyleTag({ content: WIDE_FONT })
+  const digit = await page.evaluate(() => {
+    const canvas = document.createElement('canvas').getContext('2d')
+    canvas.font = `100px ${getComputedStyle(document.body).fontFamily}`
+    return canvas.measureText('0').width
+  })
+  expect(digit, 'a wide font is in use').toBeGreaterThan(63)
+  const past = page.getByRole('list', { name: 'Past meals' })
+
+  await button(page, 'Add a meal').waitFor()
+  await look(page, 'Home')
+  await tap(page, 'Past meals')
+  await past.waitFor()
+  await look(page, 'Past meals')
+  await past.getByRole('button').first().click()
+  await button(page, 'Delete').waitFor()
+  await look(page, 'Change this meal')
+  await tap(page, 'Back')
+  await past.getByRole('button').nth(1).click()
+  // Past the half second in which a tap on the card's spot is dropped.
+  await page.waitForTimeout(600)
+  await page.getByLabel('Sugar reading (mg/dL)').fill('1234.5')
+  await look(page, 'the sugar box')
+  await tap(page, 'Back')
+  await tap(page, 'Back')
+
+  await tap(page, 'Add a meal')
+  await page.keyboard.type('1234.5')
+  await look(page, 'Add a meal')
+  await tap(page, 'Next')
+  await look(page, 'Save this meal')
+  await tap(page, 'Back')
+  await tap(page, 'Back')
+
+  await tap(page, 'Low?')
+  await look(page, 'Low?')
+  await tap(page, 'Back')
+
+  await tap(page, 'Settings')
+  await look(page, 'Settings')
+  const spill = await page.locator('header').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect.soft(spill, 'the Settings title').toBeLessThanOrEqual(0)
+  await tap(page, 'Delete everything on this phone')
+  await look(page, 'Are you sure?')
+})
+
 test('text follows the size set on the phone', async () => {
   const page = await open(390, 844, 100)
   const sizes = () =>

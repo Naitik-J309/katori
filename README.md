@@ -11,12 +11,12 @@ It only keeps a record. It is not medical advice, and it never suggests a dose.
 - **Find a dish:** search, pick a portion and see roughly how many carbs it has. You can also type the carbs yourself.
 - **Past meals:** change or delete a meal, and note a blood sugar reading with it.
 - **Low?:** your own list of foods to have to hand.
+- **Settings:** see on how many of the last 7 days, and of the 7 before, a meal was saved, or delete everything on this phone.
 - **Works without internet** after the first visit, and can be added to a phone's Home Screen.
 
 ## Before you rely on it
 
 - **The dishes in Find a dish are made up**, numbers and all. They only show how the screen works. Do not use them for real meals.
-- Settings is not built yet.
 - Everything is stored only in the browser on your phone. There is no other copy: clearing the site's data deletes it. On an iPhone, Safari and the Home Screen app keep separate records.
 
 ## Running it

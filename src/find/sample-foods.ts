@@ -5,6 +5,7 @@ import type { Food, FoodList } from './foods'
 const from = (source: string) => ({ source, page: 'p. 1', how: 'made up' })
 
 export const sample: FoodList = {
+  count: 6,
   credits: {
     'sample-a': 'SAMPLE source A (invented)',
     'sample-b': 'SAMPLE source B (invented)',

@@ -126,13 +126,11 @@ describe('screens', () => {
     expect(html).not.toContain('Sample dal')
   })
 
-  test('each result shows its tag, source and warnings', () => {
+  test('each result shows its tag and warnings', () => {
     const html = results('idli')
     expect(html).toContain('Sample idli')
     expect(html).toContain('Estimate')
-    expect(html).toContain('SAMPLE source B (invented)')
     expect(html).toContain('Sample warning: size varies between kitchens')
-    expect(html).not.toContain('Type the carbs yourself')
   })
 
   test('no match offers typing the carbs', () => {

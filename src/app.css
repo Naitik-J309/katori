@@ -15,7 +15,8 @@ main {
   max-width: var(--page);
   min-height: 100dvh;
   margin: 0 auto;
-  padding: var(--s4) var(--s4) var(--s8);
+  /* Large text on a narrow phone: the side margins give up room before a word is cut. */
+  padding: var(--s4) clamp(var(--s2), calc(50% - 4.5em), var(--s4)) var(--s8);
 }
 h1 {
   margin: 0;
@@ -54,8 +55,13 @@ button:active:enabled {
 nav,
 header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
+}
+/* Goes under the Back arrow only when its longest word does not fit beside it. */
+header h1 {
+  flex: 1;
 }
 nav {
   justify-content: space-between;
@@ -108,7 +114,12 @@ nav {
   text-align: left;
 }
 .card.row {
+  /* With large text the date goes under the meal instead of squeezing it. */
+  flex-wrap: wrap;
   padding: var(--s3) var(--s4);
+}
+.units {
+  flex-wrap: wrap;
 }
 .undo,
 .notice {
@@ -135,9 +146,13 @@ nav {
   flex: 1;
   flex-direction: column;
   gap: var(--s2);
-  min-width: 0;
+  /* With large text the picture gives up room before a word is broken. */
+  min-width: min(100%, 7.5em);
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+.row .what {
+  flex-basis: 8em;
 }
 .about {
   font-weight: 400;
@@ -148,6 +163,26 @@ nav {
 }
 .muted {
   color: var(--muted);
+}
+/* A card too narrow for the picture and a long number side by side: the number goes underneath. */
+li:has(> .card > .photo) {
+  container-type: inline-size;
+}
+@container (max-width: 10.25em) {
+  .card {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: var(--s3) var(--s4);
+  }
+  .photo {
+    align-self: auto;
+    min-height: var(--tap);
+    border-radius: var(--r-tile);
+  }
+  .card .what {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 .empty {
   display: flex;
@@ -164,11 +199,14 @@ nav {
 }
 .carbs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s3);
 }
 .box {
   display: flex;
   flex: 1;
+  /* With large text the unit goes under the number, so the number is never cut. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
   min-width: 0;
@@ -184,11 +222,18 @@ nav {
 }
 .box input {
   flex: 1;
-  min-width: 0;
+  /* Room for four digits and a decimal in a wide font. */
+  min-width: min(100%, 6ch);
   border: 0;
   outline: 0;
   font-size: var(--t-title);
   text-align: right;
+}
+.box span {
+  margin-left: auto;
+}
+.carbs .box {
+  flex-basis: 10em;
 }
 .next {
   min-width: var(--carb-box);
@@ -220,4 +265,9 @@ nav {
   min-width: 0;
   padding: 0 var(--s3);
   font-size: var(--t-body);
+}
+/* The sugar box is a box inside the fields. Its unit may be narrow where the digits are wide, so it
+   keeps room to spare: with less than that the unit goes under the number. */
+.fields .box input {
+  min-width: min(100%, calc(8ch + 2 * var(--s3)));
 }

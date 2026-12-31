@@ -1,12 +1,13 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import {
+  amountOf,
   amountStep,
-  amountText,
   type Food,
   type FoodList,
   type Found,
   formatCalories,
   formatCarbs,
+  measureLabel,
   measuresFor,
   ownResult,
   searchFoods,
@@ -14,17 +15,14 @@ import {
   toResult,
   totals,
 } from './foods'
+import { storedList } from './stored'
 import './find.css'
 
-function About({ list, food }: { list: FoodList; food: Food }) {
+function About({ food, children }: { food: Food; children?: ReactNode }) {
   return (
     <>
-      <span className="find-tag">{food.tag}</span>
-      {sourceLines(list, food).map((line) => (
-        <span key={line} className="find-muted">
-          {line}
-        </span>
-      ))}
+      {food.tag && <span className="find-tag">{food.tag}</span>}
+      {children}
       {food.look.map((warning) => (
         <span key={warning} className="find-warning">
           Check: {warning}
@@ -40,28 +38,28 @@ export function Results(props: {
   onChoose: (food: Food) => void
   onOwn: () => void
 }) {
-  const found = searchFoods(props.list.foods, props.query)
   if (!props.query.trim()) return null
-  if (!found.length)
-    return (
-      <>
-        <p>No match.</p>
-        <button type="button" className="find-main" onClick={props.onOwn}>
-          Type the carbs yourself
-        </button>
-      </>
-    )
+  const found = searchFoods(props.list.foods, props.query)
   return (
-    <ul className="find-list">
-      {found.map((food) => (
-        <li key={food.id}>
-          <button type="button" className="find-card" onClick={() => props.onChoose(food)}>
-            <strong>{food.name}</strong>
-            <About list={props.list} food={food} />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {found.length ? (
+        <ul className="find-list">
+          {found.map((food) => (
+            <li key={food.id}>
+              <button type="button" className="find-card" onClick={() => props.onChoose(food)}>
+                <strong>{food.name}</strong>
+                <About food={food} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No match.</p>
+      )}
+      <button type="button" className="find-main" onClick={props.onOwn}>
+        Not here? Type the carbs yourself
+      </button>
+    </>
   )
 }
 
@@ -80,8 +78,7 @@ export function DishView(props: {
   const measure = measures[props.measureIndex]
   const { carbs, calories } = totals(measure, amount)
   const found = toResult(food, measure, amount)
-  // "1½ katori", but "1½ × 100 g"
-  const counted = measure && `${amountText(amount)} ${/^\d/.test(measure.label) ? '× ' : ''}${measure.label}`
+  const counted = measure && amountOf(measure.label, amount)
   return (
     <>
       <h1>{food.name}</h1>
@@ -112,12 +109,18 @@ export function DishView(props: {
             onClick={() => props.onMeasure(index)}
           >
             {index === props.measureIndex && '✓ '}
-            {m.label}
+            {measureLabel(m.label)}
           </button>
         ))}
       </div>
       <p className="find-about">
-        <About list={props.list} food={food} />
+        <About food={food}>
+          {sourceLines(props.list, food).map((line) => (
+            <span key={line} className="find-muted">
+              {line}
+            </span>
+          ))}
+        </About>
       </p>
       {found ? (
         <button type="button" className="find-main" onClick={() => props.onUse(found)}>
@@ -163,7 +166,19 @@ type Screen = { food: Food; measureIndex: number; amount: number } | { own: stri
 
 /** Takes the food list, hands back what she chose. It does not save. */
 export function FindDish(props: { list: FoodList; onPick: (found: Found) => void; back?: () => void }) {
-  const { list, onPick, back } = props
+  const { onPick, back } = props
+  // The list kept on the phone, or the one handed in when none is kept. undefined until that is
+  // known, so no dish is offered and then swapped out. null: a list is kept but cannot be read, and
+  // the samples are not shown in its place.
+  const [list, setList] = useState<FoodList | null | undefined>(
+    'caches' in globalThis ? undefined : props.list,
+  )
+  useEffect(() => {
+    storedList().then(
+      (kept) => setList(kept ?? props.list),
+      () => setList(null),
+    )
+  }, [props.list])
   const [query, setQuery] = useState('')
   const [screen, setScreen] = useState<Screen>(null)
 
@@ -179,22 +194,41 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           ‹
         </button>
       )}
-      {screen === null && (
+      {screen === null && list === null && (
+        <>
+          <h1>Find a dish</h1>
+          <p className="find-warning">Food list can’t be read.</p>
+          <button type="button" className="find-main" onClick={() => setScreen({ own: '' })}>
+            Type the carbs yourself
+          </button>
+        </>
+      )}
+      {screen === null && list !== null && (
         <>
           <h1>Find a dish</h1>
           <label>
             Dish name
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <Results
-            list={list}
-            query={query}
-            onChoose={(food) => setScreen({ food, measureIndex: 0, amount: 1 })}
-            onOwn={() => setScreen({ own: query.trim() })}
-          />
+          {list && (
+            <>
+              <Results
+                list={list}
+                query={query}
+                onChoose={(food) => setScreen({ food, measureIndex: 0, amount: 1 })}
+                onOwn={() => setScreen({ own: query.trim() })}
+              />
+              <h2>Where the numbers come from</h2>
+              {Object.entries(list.credits).map(([id, line]) => (
+                <p key={id} className="find-muted find-credit">
+                  {line}
+                </p>
+              ))}
+            </>
+          )}
         </>
       )}
-      {screen && 'food' in screen && (
+      {screen && 'food' in screen && list && (
         <DishView
           list={list}
           {...screen}

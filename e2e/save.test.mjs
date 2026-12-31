@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { build } from 'vite'
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { hers } from './hers.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const types = {
@@ -98,7 +99,8 @@ const field = (page, label) => page.getByLabel(label, { exact: true })
 const cards = (page) => page.getByRole('list', { name: 'Usual meals' }).getByRole('button')
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
 const see = (page, text) => page.getByText(text).first().waitFor()
-const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('katori.meals') ?? '[]'))
+const stored = async (page) =>
+  hers(await page.evaluate(() => JSON.parse(localStorage.getItem('katori.meals') ?? '[]')))
 const saved = (page) =>
   expect.poll(() => page.getByRole('status').innerText(), { timeout: 3000 }).toBe('Saved')
 
@@ -174,7 +176,7 @@ test('home shows at most three usual meals, most saved first', async () => {
     expect(await button(page, name).count()).toBe(1)
 })
 
-test('"Past meals" opens its list and "Settings" "Coming next", both with "Back" to home', async () => {
+test('"Past meals" and "Settings" open their own screens, both with "Back" to home', async () => {
   const { page } = await open()
   await tap(page, 'Past meals')
   await heading(page, 'Past meals')
@@ -183,7 +185,7 @@ test('"Past meals" opens its list and "Settings" "Coming next", both with "Back"
   await button(page, 'Add a meal').waitFor()
 
   await tap(page, 'Settings')
-  await see(page, 'Coming next')
+  await heading(page, 'Settings')
   await tap(page, 'Back')
   await button(page, 'Add a meal').waitFor()
 })
@@ -748,4 +750,23 @@ test('the past meals and change screens are dark with light text', async () => {
   await past(page).click()
   for (const label of DISH_BOXES) await dark(field(page, label))
   await dark(button(page, 'Delete'))
+})
+
+// Her everyday path: look a dish up, say how much of it she had, save it, and see it on home.
+test('a searched dish, two big bowls, is saved and shows on home with twice the carbs', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await field(page, 'Dish name').fill('dal')
+  await page.getByRole('button', { name: /Sample dal/ }).click()
+  await tap(page, 'big bowl') // made up: 25 g of carbs a bowl
+  await tap(page, 'More') // 1½ bowls
+  await tap(page, 'More') // 2 bowls
+  await tap(page, 'Next')
+  await tap(page, 'Save')
+  await saved(page)
+  await heading(page, 'Usual meals')
+  const card = await cards(page).innerText()
+  expect(card).toContain('Sample dal')
+  expect(card).toContain('about 50 g carbs')
 })

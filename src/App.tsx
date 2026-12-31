@@ -14,6 +14,7 @@ import {
   today,
   usualMeals,
 } from './meals'
+import { Settings } from './settings/Settings'
 import { SugarLine, useSugar } from './sugar/sugar'
 import { useUpdate } from './update'
 
@@ -53,7 +54,7 @@ type Screen =
   | { at: 'save'; draft: Draft }
   | { at: 'past'; status?: string; deleted?: Deleted }
   | { at: 'change'; index: number; meal: Meal }
-  | { at: 'soon'; title: string }
+  | { at: 'settings' }
 
 export function App() {
   const [meals, setMeals] = useState(savedMeals)
@@ -127,13 +128,12 @@ export function App() {
       />
     )
   }
-  if (screen.at === 'soon') {
-    return (
-      <main>
-        <Header title={screen.title} back={home} />
-        <p>Coming next</p>
-      </main>
-    )
+  if (screen.at === 'settings') {
+    const deleted = () => {
+      setMeals(savedMeals())
+      go({ at: 'home', status: 'Deleted' })
+    }
+    return <Settings meals={meals} back={home} deleted={deleted} />
   }
   const closeAddLine = addLine ? () => setAddLine(false) : undefined
   return <Home meals={meals} status={screen.status} update={update} closeAddLine={closeAddLine} go={go} />
@@ -154,7 +154,7 @@ function Home(props: {
         <button type="button" className="plain" onClick={() => go({ at: 'past' })}>
           Past meals
         </button>
-        <button type="button" className="plain" onClick={() => go({ at: 'soon', title: 'Settings' })}>
+        <button type="button" className="plain" onClick={() => go({ at: 'settings' })}>
           Settings
         </button>
       </nav>
@@ -392,7 +392,8 @@ function Save(props: {
     const text = (field: string) => String(typed.get(field) ?? '').trim()
     // Number('') is 0, so an empty calories box stays unknown.
     const carbs = text('carbs')
-    const { sugar, unfinished } = remove ? reading.read() : {}
+    const { sugar, unfinished, noNumber } = remove ? reading.read() : {}
+    if (noNumber) return setStatus('Type the sugar number, or clear the time.')
     const meal = {
       ...(sugar !== undefined && { sugar }),
       name: text('name'),

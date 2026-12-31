@@ -1,10 +1,13 @@
 /* Home's bottom row. It stays on screen, so that "Low?" never needs a scroll. */
 .dock {
   position: sticky;
-  bottom: var(--s4);
+  /* Down to the window's edge, so that no meal card can be tapped under the row. The margin takes
+     back the padding below, which leaves the buttons where they were. */
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--s4));
   display: flex;
   gap: var(--s3);
-  padding: var(--s2) 0;
+  padding: var(--s2) 0 var(--s6);
   background: var(--bg);
 }
 .dock .primary {

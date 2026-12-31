@@ -50,10 +50,15 @@ export function useSugar(saved: unknown) {
     }
   }
 
-  function read(): { sugar?: Sugar; unfinished?: boolean } {
+  function read(): { sugar?: Sugar; unfinished?: boolean; noNumber?: boolean } {
     const typed = value.trim()
-    // An empty box removes a reading. A damaged one stays until she types over it.
-    if (!typed || !unit) return old ? {} : { sugar: saved as Sugar | undefined }
+    if (!typed || !unit) {
+      // A time she typed, even half of one, is never thrown away: she is asked about it.
+      const at = time.current
+      if (at && (at.validity.badInput || (at.value && at.value !== old?.time))) return { noNumber: true }
+      // An empty box removes a reading. A damaged one stays until she types over it.
+      return old ? {} : { sugar: saved as Sugar | undefined }
+    }
     const unfinished = time.current?.validity.badInput
     // A half typed time: the old time stays only with the old number.
     const kept = typed === old?.value ? old.time : ''
@@ -68,7 +73,7 @@ export function useSugar(saved: unknown) {
       <h2>Sugar reading</h2>
       {saved !== undefined && !old && <SugarLine sugar={saved} />}
       {(!unit || picking) && (
-        <div className="notice">
+        <div className="notice units">
           <span className="muted">Unit</span>
           {UNITS.map((choice) => (
             <button key={choice} type="button" onClick={() => pick(choice)}>

@@ -154,7 +154,9 @@ test('two dishes are one meal in seven taps, and one dish still takes five', asy
   await see(page, 'about 20 g')
   await tap(page, 'Next')
   await settle(page)
-  expect((await dishes(page).allInnerTexts()).join()).toMatch(/Sample dal[\s\S]*15 g[\s\S]*Sample roti[\s\S]*20 g/)
+  expect((await dishes(page).allInnerTexts()).join()).toMatch(
+    /Sample dal[\s\S]*15 g[\s\S]*Sample roti[\s\S]*20 g/,
+  )
   await see(page, 'Total about 35 g')
   await tap(page, 'Save')
   await saved(page)

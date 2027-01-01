@@ -1,17 +1,24 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { dropSecondTap } from '../App'
+import { DishList } from './DishList'
 import {
   amountOf,
   amountStep,
+  type Dish,
   type Food,
   type FoodList,
   type Found,
   formatCalories,
   formatCarbs,
+  mealOf,
   measureLabel,
   measuresFor,
   ownResult,
+  type Picked,
   searchFoods,
   sourceLines,
+  toDish,
   toResult,
   totals,
 } from './foods'
@@ -71,6 +78,7 @@ export function DishView(props: {
   onMeasure: (index: number) => void
   onAmount: (amount: number) => void
   onUse: (found: Found) => void
+  onAdd?: (dish: Picked) => void
   onOwn: () => void
 }) {
   const { food, amount } = props
@@ -78,6 +86,7 @@ export function DishView(props: {
   const measure = measures[props.measureIndex]
   const { carbs, calories } = totals(measure, amount)
   const found = toResult(food, measure, amount)
+  const dish = toDish(food, measure, amount)
   const counted = measure && amountOf(measure.label, amount)
   return (
     <>
@@ -123,7 +132,14 @@ export function DishView(props: {
         </About>
       </p>
       {found ? (
-        <button type="button" className="find-main" onClick={() => props.onUse(found)}>
+        <button
+          type="button"
+          className="find-main"
+          onClick={(event) => {
+            dropSecondTap(event)
+            props.onUse(found)
+          }}
+        >
           Next
         </button>
       ) : (
@@ -131,11 +147,29 @@ export function DishView(props: {
           Type the carbs yourself
         </button>
       )}
+      {dish && props.onAdd && <Another onClick={() => props.onAdd?.(dish)} />}
     </>
   )
 }
 
-function OwnView({ name: first, onUse }: { name: string; onUse: (found: Found) => void }) {
+function Another({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="find-second"
+      disabled={disabled}
+      onClick={(event) => {
+        dropSecondTap(event)
+        onClick()
+      }}
+    >
+      Add another dish
+    </button>
+  )
+}
+
+function OwnView(props: { name: string; onUse: (found: Found) => void; onAdd: (dish: Picked) => void }) {
+  const { name: first, onUse } = props
   const [name, setName] = useState(first)
   const [carbs, setCarbs] = useState('')
   const found = ownResult(name, carbs)
@@ -158,15 +192,38 @@ function OwnView({ name: first, onUse }: { name: string; onUse: (found: Found) =
       <button type="submit" className="find-main" disabled={!found}>
         Next
       </button>
+      <Another disabled={!found} onClick={() => found && props.onAdd(found)} />
     </form>
   )
 }
 
-type Screen = { food: Food; measureIndex: number; amount: number } | { own: string } | null
+type Screen = { food: Food; measureIndex: number; amount: number } | { own: string } | { leave: true } | null
+
+// Where the browser allows it, leaving the page with dishes not yet saved asks first.
+export function useAskBeforeLeaving(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    const ask = (event: Event) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [on])
+}
 
 /** Takes the food list, hands back what she chose. It does not save. */
-export function FindDish(props: { list: FoodList; onPick: (found: Found) => void; back?: () => void }) {
-  const { onPick, back } = props
+export function FindDish(props: {
+  list: FoodList
+  onPick: (found: Found) => void
+  // Several dishes: those added before, and where they go when she is done.
+  dishes?: Dish[]
+  onDishes?: (dishes: Dish[]) => void
+  back?: () => void
+}) {
+  const { back } = props
+  const [dishes, setDishes] = useState(props.dishes ?? [])
+  useAskBeforeLeaving(dishes.length > 0)
+  const withDish = (dish: Picked) => [...dishes, { ...dish, id: Math.max(0, ...dishes.map((d) => d.id)) + 1 }]
+  // One dish on its own goes on as it always has.
+  const onPick = (found: Found) => (dishes.length ? props.onDishes?.(withDish(found)) : props.onPick(found))
   // The list kept on the phone, or the one handed in when none is kept. undefined until that is
   // known, so no dish is offered and then swapped out. null: a list is kept but cannot be read, and
   // the samples are not shown in its place.
@@ -182,6 +239,19 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
   const [query, setQuery] = useState('')
   const [screen, setScreen] = useState<Screen>(null)
 
+  // Drawn inside the tap, so that the iPhone lets the search box open the keyboard.
+  const add = (dish: Picked) =>
+    flushSync(() => {
+      setDishes(withDish(dish))
+      setQuery('')
+      setScreen(null)
+    })
+  const goBack = () => {
+    if (screen) setScreen(null)
+    else if (dishes.length) setScreen({ leave: true })
+    else back?.()
+  }
+
   return (
     <div className="find">
       {(screen || back) && (
@@ -189,7 +259,10 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           type="button"
           className="find-back"
           aria-label="Back"
-          onClick={() => (screen ? setScreen(null) : back?.())}
+          onClick={(event) => {
+            dropSecondTap(event)
+            goBack()
+          }}
         >
           ‹
         </button>
@@ -206,9 +279,36 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
       {screen === null && list !== null && (
         <>
           <h1>Find a dish</h1>
+          {dishes.length > 0 && (
+            <>
+              <DishList
+                dishes={dishes}
+                onRemove={(id, tap) => {
+                  dropSecondTap(tap)
+                  setDishes(dishes.filter((d) => d.id !== id))
+                }}
+              />
+              <button
+                type="button"
+                className="find-second"
+                onClick={(event) => {
+                  dropSecondTap(event)
+                  props.onDishes?.(dishes)
+                }}
+              >
+                Next
+              </button>
+            </>
+          )}
           <label>
             Dish name
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input
+              type="search"
+              // biome-ignore lint/a11y/noAutofocus: the next thing to do is search, and it saves a tap
+              autoFocus={dishes.length > 0}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </label>
           {list && (
             <>
@@ -235,10 +335,23 @@ export function FindDish(props: { list: FoodList; onPick: (found: Found) => void
           onMeasure={(measureIndex) => setScreen({ ...screen, measureIndex, amount: 1 })}
           onAmount={(amount) => setScreen({ ...screen, amount })}
           onUse={onPick}
+          onAdd={add}
           onOwn={() => setScreen({ own: screen.food.name })}
         />
       )}
-      {screen && 'own' in screen && <OwnView name={screen.own} onUse={onPick} />}
+      {screen && 'own' in screen && <OwnView name={screen.own} onUse={onPick} onAdd={add} />}
+      {screen && 'leave' in screen && (
+        <>
+          <h1>Leave these dishes?</h1>
+          <p>Not saved yet: {mealOf(dishes).name}</p>
+          <button type="button" className="find-main" onClick={() => setScreen(null)}>
+            Keep them
+          </button>
+          <button type="button" className="find-second" onClick={() => back?.()}>
+            Leave them
+          </button>
+        </>
+      )}
     </div>
   )
 }

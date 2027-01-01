@@ -271,3 +271,21 @@ li:has(> .card > .photo) {
 .fields .box input {
   min-width: min(100%, calc(8ch + 2 * var(--s3)));
 }
+.dishes li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  overflow-wrap: anywhere;
+}
+.dishes span {
+  flex: 1;
+  min-width: min(100%, 7.5em);
+}
+.dishes button {
+  padding: 0 var(--s4);
+}
+.dishes label {
+  flex-basis: 100%;
+}

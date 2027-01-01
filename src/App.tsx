@@ -1,6 +1,8 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { FindDish } from './find/FindDish'
+import { DishList } from './find/DishList'
+import { FindDish, useAskBeforeLeaving } from './find/FindDish'
+import { type Dish, mealOf } from './find/foods'
 import { sample } from './find/sample-foods'
 import { inBrowserTab } from './install'
 import { Low } from './low/Low'
@@ -24,6 +26,7 @@ type Draft = Pick<Meal, 'name' | 'carbs' | 'calories' | 'note'> & {
   last?: string
   dish?: boolean
   date?: string
+  dishes?: Dish[] // a meal of several dishes, until it is saved
 }
 type Deleted = { meal: Meal; index: number }
 
@@ -49,7 +52,7 @@ export function dropSecondTap(first: { clientX: number; clientY: number }) {
 type Screen =
   | { at: 'home'; status?: string }
   | { at: 'add'; typed?: string }
-  | { at: 'find' }
+  | { at: 'find'; dishes?: Dish[] }
   | { at: 'low' }
   | { at: 'save'; draft: Draft }
   | { at: 'past'; status?: string; deleted?: Deleted }
@@ -74,7 +77,9 @@ export function App() {
     return (
       <FindDish
         list={sample}
+        dishes={screen.dishes}
         back={() => go({ at: 'add' })}
+        onDishes={(dishes) => go({ at: 'save', draft: { ...mealOf(dishes), dish: true, dishes } })}
         onPick={(found) => go({ at: 'save', draft: { ...found, dish: true } })}
       />
     )
@@ -84,11 +89,10 @@ export function App() {
     return (
       <Save
         draft={draft}
-        back={
-          draft.last
-            ? home
-            : () => go(draft.dish ? { at: 'find' } : { at: 'add', typed: String(draft.carbs) })
-        }
+        back={(dishes) => {
+          if (draft.last) home()
+          else go(draft.dish ? { at: 'find', dishes } : { at: 'add', typed: String(draft.carbs) })
+        }}
         save={(meal) => {
           setMeals(addMeal(meal))
           go({ at: 'home', status: 'Saved' })
@@ -358,22 +362,35 @@ const SOURCE_TAG = /×.*?, (Measured|Label|Estimate)\b|, (Measured|Label|Estimat
 
 // `note` without the source word that came with `from`, wherever it now sits. Her own words stay.
 function withoutSource(note: string, from: string) {
-  const found = from.match(SOURCE_TAG)
-  const tag = found?.[1] ?? found?.[2]
-  if (!tag) return note
-  return note.replace(new RegExp(`^\\s*${tag}\\s*(,\\s*|$)|,\\s*${tag}(?![\\p{L}\\p{N}])`, 'u'), '')
+  // A meal of several dishes has "name: note" for each, joined by "; ", and each its own source word.
+  const parts = /^[^;]*: [^;]*×/.test(from) ? from.split('; ') : [from]
+  return parts.reduce((left, part) => {
+    const found = part.match(SOURCE_TAG)
+    const tag = found?.[1] ?? found?.[2]
+    if (!tag) return left
+    const word = `^\\s*${tag}\\s*(,\\s*|$)|,\\s*${tag}(?![\\p{L}\\p{N}])`
+    return left.replace(new RegExp(word, 'u'), '')
+  }, note)
 }
 
 // Saves a new meal, or with `remove` changes a past one. Both throw when nothing was stored; the
 // screen then stays as typed.
 function Save(props: {
   draft: Draft
-  back: () => void
+  back: (dishes?: Dish[]) => void
   save: (meal: Meal, said?: string) => void
   remove?: () => void
   sugar?: unknown
 }) {
-  const { draft, back, save, remove } = props
+  const { back, save, remove } = props
+  const [dishes, setDishes] = useState(props.draft.dishes)
+  const draft = dishes ? { ...props.draft, ...mealOf(dishes) } : props.draft
+  useAskBeforeLeaving(!!dishes)
+  const [name, setName] = useState(draft.name)
+  const [ownName, setOwnName] = useState(false)
+  const [ownNote, setOwnNote] = useState(false)
+  // Counts changes to the dishes, so the carbs box starts again from their new total.
+  const [version, setVersion] = useState(0)
   // Shown on a past meal only; a new meal or a repeat never takes a reading.
   const reading = useSugar(props.sugar)
   const carbsBox = draft.dish || remove
@@ -407,6 +424,20 @@ function Save(props: {
     store(() => save(meal, unfinished ? 'Saved. The time was not finished.' : undefined))
   }
 
+  // A number she typed for the meal was for the dishes as they were, so it goes when they change.
+  function changeDishes(next: Dish[]) {
+    if (!next.length) return back(next)
+    const meal = mealOf(next)
+    setDishes(next)
+    if (!ownName) setName(meal.name)
+    if (!ownNote) setNote(meal.note)
+    setCalories(String(meal.calories ?? ''))
+    setOwnCalories(false)
+    setSourceDropped(false)
+    setVersion(version + 1)
+    setStatus('')
+  }
+
   function store(write: () => void) {
     try {
       write()
@@ -417,7 +448,7 @@ function Save(props: {
 
   return (
     <main>
-      <Header title={remove ? 'Change this meal' : 'Save this meal'} back={back} />
+      <Header title={remove ? 'Change this meal' : 'Save this meal'} back={() => back(dishes)} />
       {!carbsBox && (
         <p className="figure">
           {draft.carbs == null ? `Carbs ${shownNumber(draft.carbs)}` : `${shownNumber(draft.carbs)} g carbs`}
@@ -425,17 +456,28 @@ function Save(props: {
       )}
       {draft.last && <p className="muted">{`Last saved ${draft.last}`}</p>}
       <form className="fields" onSubmit={submit} onInput={() => setStatus('')}>
+        {dishes && (
+          <DishList
+            dishes={dishes}
+            onRemove={(id, tap) => {
+              dropSecondTap(tap)
+              changeDishes(dishes.filter((d) => d.id !== id))
+            }}
+            onType={(id, typed) => changeDishes(dishes.map((d) => (d.id === id ? { ...d, typed } : d)))}
+          />
+        )}
         {carbsBox && (
           <label>
             Carbs (g)
             <input
+              key={version}
               name="carbs"
               type="number"
               min="0"
               step="any"
               inputMode="decimal"
               // Only a past meal whose carbs were never known may be saved without them.
-              required={draft.carbs != null}
+              required={!!dishes || draft.carbs != null}
               placeholder={shownNumber(null)}
               defaultValue={draft.carbs ?? ''}
               onChange={() => {
@@ -449,7 +491,15 @@ function Save(props: {
         )}
         <label>
           Name
-          <input name="name" autoComplete="off" defaultValue={draft.name} />
+          <input
+            name="name"
+            autoComplete="off"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value)
+              setOwnName(true)
+            }}
+          />
         </label>
         <label>
           Food notes
@@ -457,7 +507,10 @@ function Save(props: {
             name="note"
             autoComplete="off"
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value)
+              setOwnNote(true)
+            }}
           />
         </label>
         <label>

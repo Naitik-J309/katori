@@ -104,12 +104,12 @@ const faults = (page) =>
       }
       return false
     }
-    for (const element of document.querySelectorAll('main *:not(svg, svg *)')) {
+    for (const element of document.querySelectorAll(':is(main, .find) *:not(svg, svg *)')) {
       const box = element.getBoundingClientRect()
       if (box.width && outside(element.parentElement, box))
         found.push(`off: ${element.tagName} ${element.textContent}`)
     }
-    const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT)
+    const walker = document.createTreeWalker(document.querySelector('main, .find'), NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (const word of node.data.matchAll(/[^\s-]+/g)) {
         const range = document.createRange()
@@ -260,6 +260,40 @@ test.each(SIZES)(
       return (input.clientWidth - canvas.measureText(input.value).width) / canvas.measureText('0').width
     })
     expect(spare, 'room to spare, in digits').toBeGreaterThan(2)
+  },
+)
+
+test.each(SIZES)(
+  'at %i by %i, text %i%%: a meal of several dishes, and Save can be reached',
+  async (width, height, percent) => {
+    const page = await open(width, height, percent)
+    const choose = async (name) => {
+      await page.getByLabel('Dish name', { exact: true }).fill(name)
+      await page.getByRole('button', { name: new RegExp(name) }).click()
+    }
+    // Past the half second in which a second tap on the same spot is dropped.
+    const then = async (name) => {
+      await tap(page, name)
+      await page.waitForTimeout(600)
+    }
+    await tap(page, 'Add a meal')
+    await tap(page, 'Find a dish')
+    await choose('Sample dal')
+    await look(page, 'the dish')
+    await then('Add another dish')
+    await choose('Sample halwa')
+    await look(page, 'a dish with unknown carbs')
+    await then('Add another dish')
+    await look(page, 'the dishes so far')
+    await tap(page, 'Back')
+    await look(page, 'Leave these dishes?')
+    await then('Keep them')
+    await then('Next')
+    await look(page, 'Save this meal with dishes')
+    await page.getByLabel('Carbs in Sample halwa (g)').fill('1234.5')
+    await look(page, 'the typed dish')
+    await tap(page, 'Save')
+    await expect.poll(() => page.getByRole('status').innerText()).toBe('Saved')
   },
 )
 

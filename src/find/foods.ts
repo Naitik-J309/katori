@@ -29,6 +29,9 @@ export type Food = {
 export type FoodList = { count: number; credits: Record<string, string>; foods: Food[] }
 export type Measure = { label: string; carbs: number | null; calories: number | null }
 export type Found = { name: string; carbs: number; calories: number | null; note: string }
+// A dish in a meal of several. `typed` is what she put in for carbs that were not known.
+export type Dish = Omit<Found, 'carbs'> & { carbs: number | null; id: number; typed?: string }
+export type Picked = Omit<Dish, 'id' | 'typed'>
 
 const fold = (text: string) => text.trim().toLowerCase()
 
@@ -110,13 +113,47 @@ export function formatCarbs(carbs: number | null) {
 export const formatCalories = (calories: number | null) =>
   calories === null ? 'not known' : `about ${calories} calories`
 
-export function toResult(food: Food, measure: Measure | undefined, amount: number): Found | null {
-  const { carbs, calories } = totals(measure, amount)
-  if (!measure || carbs === null) return null
+export function toDish(food: Food, measure: Measure | undefined, amount: number): Picked | null {
+  if (!measure) return null
   // "piece" for a bare "1"
   const what = noted(measure.label) || 'piece'
   const note = [`${amount} × ${what}`, food.tag].filter(Boolean).join(', ')
-  return { name: food.name, carbs, calories, note }
+  return { name: food.name, ...totals(measure, amount), note }
+}
+
+export function toResult(food: Food, measure: Measure | undefined, amount: number): Found | null {
+  const dish = toDish(food, measure, amount)
+  return dish && dish.carbs !== null ? { ...dish, carbs: dish.carbs } : null
+}
+
+// Her number for a dish stands for its carbs; the source word and calories no longer go with it.
+export function filled(dish: Dish): Dish {
+  const carbs = Number(dish.typed)
+  if (!dish.typed?.trim() || !Number.isFinite(carbs) || carbs < 0) return dish
+  return { ...dish, carbs, calories: null, note: 'Carbs typed in' }
+}
+
+// Without the float noise of adding, so 0.1 and 0.2 make 0.3.
+const sum = (values: number[]) => Number(values.reduce((a, b) => a + b, 0).toPrecision(12))
+
+/**
+ * Several dishes as one meal. `total` is what the known dishes add up to; `carbs` is that only when
+ * every dish is known, so a part is never saved as the whole.
+ */
+export function mealOf(dishes: Dish[]) {
+  const all = dishes.map(filled)
+  const carbs = all.flatMap((d) => (d.carbs === null ? [] : [d.carbs]))
+  const calories = all.flatMap((d) => (d.calories === null ? [] : [d.calories]))
+  const leftOut = all.filter((d) => d.carbs === null).map((d) => d.name)
+  const total = carbs.length ? sum(carbs) : null
+  return {
+    name: all.map((d) => d.name).join(' + '),
+    note: all.length === 1 ? all[0].note : all.map((d) => `${d.name}: ${d.note}`).join('; '),
+    carbs: leftOut.length ? null : total,
+    calories: calories.length === all.length ? sum(calories) : null,
+    total,
+    leftOut,
+  }
 }
 
 export function ownResult(name: string, carbsText: string): Found | null {

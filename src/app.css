@@ -260,14 +260,46 @@ li:has(> .card > .photo) {
   color: var(--muted);
   font-size: var(--t-small);
 }
-.fields input {
+.fields input,
+.fields textarea {
   width: 100%;
   min-width: 0;
   padding: 0 var(--s3);
   font-size: var(--t-body);
 }
+.fields textarea {
+  box-sizing: border-box;
+  min-height: var(--tap);
+  padding-block: var(--s3);
+  border: var(--border) solid var(--edge);
+  border-radius: var(--r-tile);
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
 /* The sugar box is a box inside the fields. Its unit may be narrow where the digits are wide, so it
    keeps room to spare: with less than that the unit goes under the number. */
 .fields .box input {
   min-width: min(100%, calc(8ch + 2 * var(--s3)));
+}
+.dishes li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  overflow-wrap: anywhere;
+}
+.dishes span {
+  flex: 1;
+  min-width: min(100%, 7.5em);
+}
+.dishes button {
+  padding: 0 var(--s4);
+}
+.dishes label {
+  flex-basis: 100%;
 }

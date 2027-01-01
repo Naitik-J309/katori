@@ -126,3 +126,11 @@ body {
   background: var(--soft);
   color: var(--muted);
 }
+.find .find-second {
+  width: 100%;
+  min-height: var(--btn);
+  margin-top: var(--s3);
+  background: var(--soft);
+  border: var(--border) solid var(--edge);
+  border-radius: var(--r-btn);
+}

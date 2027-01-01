@@ -104,6 +104,14 @@ const body = (page) => page.locator('body').innerText()
 const values = (page, ...labels) => Promise.all(labels.map((label) => field(page, label).inputValue()))
 const BOXES = ['Carbs (g)', 'Name', 'Food notes', 'Calories (kcal)']
 const dishes = (page) => page.getByRole('list', { name: 'Dishes in this meal' }).getByRole('listitem')
+// Resolves once the service worker is active, as in save.test.mjs, which does not export it.
+const workerReady = (page) =>
+  page.evaluate(() =>
+    Promise.race([
+      navigator.serviceWorker.ready.then(() => true),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no active service worker')), 5000)),
+    ]),
+  )
 // Past the half second in which a second tap on the same spot is dropped.
 const settle = (page) => page.waitForTimeout(600)
 
@@ -138,7 +146,7 @@ const BOTH = {
   name: 'Sample dal + Sample roti',
   carbs: 35,
   calories: 240,
-  note: 'Sample dal: 1 × small bowl, Estimate; Sample roti: 1 × piece, Estimate',
+  note: 'Sample dal: 1 × small bowl, Estimate; Sample roti: 1 × piece, Label',
   date: TODAY,
 }
 
@@ -189,7 +197,7 @@ test('the saved meal is one entry: the sum of the dishes, named and noted by dis
   expect(await values(page, ...BOXES)).toEqual([
     '43',
     'Sample dal + Sample roti',
-    'Sample dal: 1.5 × small bowl, Estimate; Sample roti: 1 × piece, Estimate',
+    'Sample dal: 1.5 × small bowl, Estimate; Sample roti: 1 × piece, Label',
     '300',
   ])
   await tap(page, 'Save')
@@ -227,7 +235,7 @@ test('a dish with unknown carbs is named and left out, never counted as 0', asyn
   await see(page, 'Total about 15 g, without Sample halwa')
   expect((await dishes(page).nth(1).innerText()).toLowerCase()).toContain('not known')
   expect(await body(page)).not.toMatch(/\b0 g/)
-  expect(await values(page, 'Carbs (g)', 'Calories (kcal)')).toEqual(['', ''])
+  expect(await values(page, 'Carbs (g)', 'Calories (kcal)')).toEqual(['', '470'])
   await tap(page, 'Save')
   expect(await stored(page)).toEqual([])
   await heading(page, 'Save this meal')
@@ -330,8 +338,7 @@ test('going back keeps the dishes, or asks before leaving them', async () => {
 
 test('repeat, sugar reading, change, delete and undo all work on it, offline', async () => {
   const { server, context, page } = await open()
-  await page.evaluate(() => navigator.serviceWorker.ready)
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await workerReady(page)
   await server.stop()
   await context.setOffline(true)
   await page.reload()

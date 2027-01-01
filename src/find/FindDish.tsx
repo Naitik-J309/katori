@@ -260,7 +260,8 @@ export function FindDish(props: {
           className="find-back"
           aria-label="Back"
           onClick={(event) => {
-            dropSecondTap(event)
+            // With no dish added, Back goes on as it always has.
+            if (dishes.length) dropSecondTap(event)
             goBack()
           }}
         >

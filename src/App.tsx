@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DishList } from './find/DishList'
 import { FindDish, useAskBeforeLeaving } from './find/FindDish'
@@ -363,7 +363,8 @@ const SOURCE_TAG = /×.*?, (Measured|Label|Estimate)\b|, (Measured|Label|Estimat
 // `note` without the source word that came with `from`, wherever it now sits. Her own words stay.
 function withoutSource(note: string, from: string) {
   // A meal of several dishes has "name: note" for each, joined by "; ", and each its own source word.
-  const parts = /^[^;]*: [^;]*×/.test(from) ? from.split('; ') : [from]
+  // The first of them may be one whose carbs she typed in.
+  const parts = /^[^;]*: ([^;]*×|Carbs typed in;)/.test(from) ? from.split('; ') : [from]
   return parts.reduce((left, part) => {
     const found = part.match(SOURCE_TAG)
     const tag = found?.[1] ?? found?.[2]
@@ -371,6 +372,42 @@ function withoutSource(note: string, from: string) {
     const word = `^\\s*${tag}\\s*(,\\s*|$)|,\\s*${tag}(?![\\p{L}\\p{N}])`
     return left.replace(new RegExp(word, 'u'), '')
   }, note)
+}
+
+// A box for words that shows all of them: it wraps, and grows to fit. The names and notes of several
+// dishes are too long for one line, above all with large text.
+function Words(props: { name: string; label: string; value: string; onChange: (text: string) => void }) {
+  const box = useRef<HTMLTextAreaElement>(null)
+  const fit = () => {
+    const at = box.current
+    if (!at) return
+    at.style.height = 'auto'
+    at.style.height = `${at.scrollHeight + at.offsetHeight - at.clientHeight}px`
+  }
+  useLayoutEffect(fit)
+  // Turning the phone changes where the lines break.
+  useEffect(() => {
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  })
+  return (
+    <textarea
+      ref={box}
+      name={props.name}
+      // Without this, the text in the box would be read out as part of the label.
+      aria-label={props.label}
+      rows={1}
+      autoComplete="off"
+      value={props.value}
+      onChange={(event) => props.onChange(event.target.value.replace(/[\r\n]+/g, ' '))}
+      // Enter saves, as in the one-line boxes.
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        event.currentTarget.form?.requestSubmit()
+      }}
+    />
+  )
 }
 
 // Saves a new meal, or with `remove` changes a past one. Both throw when nothing was stored; the
@@ -438,6 +475,16 @@ function Save(props: {
     setStatus('')
   }
 
+  function changeName(text: string) {
+    setName(text)
+    setOwnName(true)
+  }
+
+  function changeNote(text: string) {
+    setNote(text)
+    setOwnNote(true)
+  }
+
   function store(write: () => void) {
     try {
       write()
@@ -489,29 +536,33 @@ function Save(props: {
             />
           </label>
         )}
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: either branch below is its control */}
         <label>
           Name
-          <input
-            name="name"
-            autoComplete="off"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setOwnName(true)
-            }}
-          />
+          {dishes ? (
+            <Words name="name" label="Name" value={name} onChange={changeName} />
+          ) : (
+            <input
+              name="name"
+              autoComplete="off"
+              value={name}
+              onChange={(event) => changeName(event.target.value)}
+            />
+          )}
         </label>
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: either branch below is its control */}
         <label>
           Food notes
-          <input
-            name="note"
-            autoComplete="off"
-            value={note}
-            onChange={(event) => {
-              setNote(event.target.value)
-              setOwnNote(true)
-            }}
-          />
+          {dishes ? (
+            <Words name="note" label="Food notes" value={note} onChange={changeNote} />
+          ) : (
+            <input
+              name="note"
+              autoComplete="off"
+              value={note}
+              onChange={(event) => changeNote(event.target.value)}
+            />
+          )}
         </label>
         <label>
           Calories (kcal)

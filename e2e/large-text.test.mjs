@@ -104,12 +104,12 @@ const faults = (page) =>
       }
       return false
     }
-    for (const element of document.querySelectorAll('main *:not(svg, svg *)')) {
+    for (const element of document.querySelectorAll(':is(main, .find) *:not(svg, svg *)')) {
       const box = element.getBoundingClientRect()
       if (box.width && outside(element.parentElement, box))
         found.push(`off: ${element.tagName} ${element.textContent}`)
     }
-    const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT)
+    const walker = document.createTreeWalker(document.querySelector('main, .find'), NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (const word of node.data.matchAll(/[^\s-]+/g)) {
         const range = document.createRange()

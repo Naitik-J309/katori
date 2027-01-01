@@ -308,6 +308,23 @@ test('a dish she types herself can be one of several', async () => {
   ])
 })
 
+test('with a typed dish first, changing the carbs still clears every source word', async () => {
+  const { page } = await open()
+  await tap(page, 'Add a meal')
+  await tap(page, 'Find a dish')
+  await field(page, 'Dish name').fill('Made-up stew')
+  await tap(page, 'Not here? Type the carbs yourself')
+  await field(page, 'Carbs in grams').fill('8')
+  await another(page, 'Sample dal')
+  await another(page, 'Sample roti')
+  await tap(page, 'Next')
+  await settle(page)
+  await field(page, 'Carbs (g)').fill('30')
+  expect(await field(page, 'Food notes').inputValue()).toBe(
+    'Made-up stew: Carbs typed in; Sample dal: 1 × small bowl; Sample roti: 1 × piece',
+  )
+})
+
 test('going back keeps the dishes, or asks before leaving them', async () => {
   const { page } = await open()
   await both(page)
